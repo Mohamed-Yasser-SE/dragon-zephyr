@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>أجنحة زفير</title>
+<title>Dragon Zephyr — محمد ياسر علي</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#0b1420;font-family:system-ui,sans-serif;color:#fff;touch-action:none;user-select:none}
 canvas{display:block}
@@ -22,11 +22,15 @@ button{font:inherit;color:#fff;border:1px solid #fff7;background:#0007;border-ra
 #knob{position:absolute;left:40px;top:40px;width:56px;height:56px;border-radius:50%;background:#fff9;pointer-events:none}
 .t{position:fixed;width:62px;height:62px;display:none;font-size:13px;touch-action:none}
 @media(pointer:coarse){#keys{display:none}#start{line-height:1.5}#start h1{font-size:26px}}
+#owner{font-size:18px;font-weight:700;color:#fff;margin-bottom:6px}
+#mark{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);font-size:13px;white-space:nowrap;text-shadow:0 1px 4px #000;opacity:.85;pointer-events:none;z-index:1}
 </style></head><body>
 <div id="hud">الطاقة<div class="bar"><i id="st" style="background:#6fe08a"></i></div>شحنة النار<div class="bar"><i id="ch" style="background:#ff8a2a;width:0"></i></div><div id="info"></div></div>
 <div id="msg"></div>
+<div id="mark">Dragon Zephyr · © 2026 محمد ياسر علي</div>
 <canvas id="map" width="340" height="340"></canvas><button id="tbtn">☀ / ☾</button><button id="cbtn">📷 كاميرا</button>
-<div id="start"><h1>أجنحة زفير</h1>
+<div id="start"><h1 dir="ltr">Dragon Zephyr</h1>
+<div id="owner">© 2026 محمد ياسر علي · Mohamed Yasser Ali</div>
 <div style="margin-top:0">بتلعب على إيه؟</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button id="gom">📱 موبايل</button><button id="go">💻 كمبيوتر</button></div>
 <div id="keys">W انقضاض / قدّام · S ارفع لفوق / ورا · A و D لف<br>مسافة: رفرفة، إقلاع، نط · Shift: فرملة للهبوط<br>F أو الماوس: نار (طوّل الضغط للضربة القوية)<br>E: اتسلق الشجرة · R: زئير (طوّل الضغط) · T: وقت اليوم · C: الكاميرا · N: الخريطة · 1-5: غيّر التنين · M: كتم الصوت · اسحب بالماوس تلف الكاميرا<br>علشان تنزل على فرع: قرب منه وفرمل بـ Shift<br>في المية بيعوم، ومسافة تقلع منها</div>
 <div id="pick"></div><div id="times" style="display:flex;gap:6px;margin-top:6px"></div><div style="font-size:11px;opacity:.7;margin-top:10px">موديلات التنانين: Fire Dragon · Eastern Dragon · Shadow Dragon — vinish.dev (vinish.dev/free-3d-models) · CC BY 4.0<br>تأثيرات النار: FireBall — tamminen · Fireball | energy sphere — Adamante (Sketchfab) · CC BY 4.0<br>الشجر: Mighty Oak Trees — Jagobo · Tree Animate — RandyGF (Sketchfab) · CC BY 4.0<br>الأصوات: تسجيلات CC0 من Kenney و OpenGameArt</div></div>
