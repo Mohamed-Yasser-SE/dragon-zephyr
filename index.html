@@ -273,10 +273,11 @@ function headClip(src){const c=src.clone();c.name+='_head';c.tracks=c.tracks.fil
   let glide=0;if(wing){const ys=sample(act.Fly,()=>wing.getWorldPosition(p).y-chest.getWorldPosition(q).y),lo=Math.min(...ys),hi=Math.max(...ys),want=lo+(hi-lo)*.62;let best=1e9;
    ys.forEach((y,i)=>{if(ys[(i+1)%48]<y&&Math.abs(y-want)<best){best=Math.abs(y-want);glide=i/48*act.Fly.getClip().duration}})}
   const zs=sample(act.Walk,()=>foot.getWorldPosition(p).z),stride=Math.max(...zs)-Math.min(...zs),walkV=Math.max(stride/(act.Walk.getClip().duration*.6),2);
+  let open=glide;if(wing){const tl=get('Wing_Finger1b_L'),tr=get('Wing_Finger1b_R');const span=sample(act.Fly,()=>tl.getWorldPosition(p).distanceTo(tr.getWorldPosition(q)));open=span.indexOf(Math.max(...span))/48*act.Fly.getClip().duration}
   mixer.setTime(0);mixer.stopAllAction();
   const bones=[];g.scene.traverse(o=>{if(o.isBone&&/Neck|Head|Chest|Spine|Hips|Tail[1-6]|Wing_(Arm|Fore|Hand)|Thigh/.test(o.name))bones.push(o)});
   const tips=(wing?['Wing_Finger1b_L','Wing_Finger1b_R']:['Fore_Foot_L','Fore_Foot_R','Tail7']).map(get).filter(Boolean);
-  d.m={root:g.scene,mats,wings:wingRig(g.scene),mixer,act,roarH,atkH,glide,walkV,winged:!!wing,bones,tips,head:get('Head'),jaw:get('Jaw')}}))}
+  d.m={open,root:g.scene,mats,wings:wingRig(g.scene),mixer,act,roarH,atkH,glide,walkV,winged:!!wing,bones,tips,head:get('Head'),jaw:get('Jaw')}}))}
 /* wings: longer than the source model, and folded by aiming each bone (directions are in dragon space: x out, y up, z back) */
 const WING={fold:0,dive:0,spread:0};
 const POSE={ /* climbing and air-braking: the whole sail opened against the air */
@@ -297,18 +298,18 @@ function aimWing(chain,side,dir,w){for(const c of chain){_keep.copy(c.b.quaterni
    c.b.getWorldQuaternion(_p);_q.multiply(_p);c.b.parent.getWorldQuaternion(_p).invert();c.b.quaternion.copy(_p.multiply(_q))}
   _q.copy(c.b.quaternion);c.b.quaternion.slerpQuaternions(_keep,_q,w)}}
 const braking=()=>K.ShiftLeft||K.ShiftRight;
+/* going up or braking: hold the wings wide open against the air */
+const opening=()=>S.mode==='fly'&&S.flap<=.2&&S.speed>12&&(S.pitch>.1||!!braking());
 function poseWings(dt){const fly=S.mode==='fly'||S.mode==='takeoff',diving=S.mode==='fly'&&S.pitch<-.3&&S.speed>28&&S.flap<=0,
-  climbing=S.mode==='fly'&&!diving&&S.flap<=.2&&(S.pitch>.1||braking());
+  climbing=opening();
  const soft=r=>1-Math.exp(-dt*r);
  WING.fold=lerp(WING.fold,fly&&!diving?0:1,soft(fly&&!diving?11:6));
  WING.dive=lerp(WING.dive,diving?1:0,soft(6));
  WING.spread=lerp(WING.spread,climbing?1:0,soft(climbing?5:9));
- const w=WING.fold,sp=WING.spread*(1-w),k=WING.dive;
+ const w=WING.fold,k=WING.dive;
  for(const{arm,chain,s}of M.wings){
   /* right and left are decided in the bind pose, before the model is turned to face forward */
-  const side=-s;arm.scale.setScalar(lerp(lerp(1.52,1.68,sp),1.18,w));
-  /* the open sail still breathes: the outer spars bend a little with the air */
-  if(sp>.002)aimWing(chain,side,n=>{const v=POSE.spread[n],o=n==='Arm'?.3:n==='Fore'?.6:1;return[v[0],v[1]+Math.sin(T*3.2)*.06*o,v[2]]},sp);
+  const side=-s;arm.scale.setScalar(1);
   if(w>.002)aimWing(chain,side,n=>{const r=POSE.rest[n],v=POSE.dive[n];return[lerp(r[0],v[0],k),lerp(r[1],v[1],k),lerp(r[2],v[2],k)]},w)}}
 
 function build(n){if(M)dragon.remove(M.root);D=DRAGONS[n];M=D.m;M.root.position.set(0,-FOOT,.8);dragon.add(M.root);
@@ -506,7 +507,7 @@ function initAudio(){if(AC)return;AC=new AudioContext();AC.resume();out=AC.creat
  const ir=AC.createBuffer(2,AC.sampleRate*2.4,AC.sampleRate);for(let c=0;c<2;c++){const x=ir.getChannelData(c);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*Math.pow(1-i/x.length,3.2)*(i>2200?1:0)}
  const rv=AC.createConvolver(),wg=AC.createGain();rv.buffer=ir;wg.gain.value=.3;wet=AC.createGain();wet.connect(rv).connect(wg).connect(out);
  for(const[k,v]of Object.entries(window.SFX)){const bin=atob(v),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-  AC.decodeAudioData(u.buffer).then(a=>{BUF[k]=a;if(k==='electric'||k==='fire'||k==='crackle'){const s=AC.createBufferSource(),g=AC.createGain();s.buffer=a;s.loop=true;s.loopStart=.1;s.loopEnd=a.duration-.15;g.gain.value=0;s.connect(g).connect(out);s.start();loops[k]={s,g}}})}}
+  AC.decodeAudioData(u.buffer).then(a=>{BUF[k]=a;if(k==='electric'||k==='fire'||k==='crackle'||k==='spray'||k==='wind'){const s=AC.createBufferSource(),g=AC.createGain();s.buffer=a;s.loop=true;s.loopStart=.1;s.loopEnd=a.duration-.15;g.gain.value=0;const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=k==='wind'?900:10;s.connect(f).connect(g).connect(out);s.start();loops[k]={s,g}}})}}
 /* one-shot: v volume, r rate, off start point, dur length, delay, lp/hp filters, echo */
 function play(name,{v=1,r=1,off=0,dur=0,delay=0,lp=0,hp=0,echo=0}={}){if(!AC||!BUF[name])return null;const t=AC.currentTime+delay,s=AC.createBufferSource(),g=AC.createGain();s.buffer=BUF[name];s.playbackRate.value=r;
  let n=s;for(const[type,f]of[['lowpass',lp],['highpass',hp]])if(f){const q=AC.createBiquadFilter();q.type=type;q.frequency.value=f;n=n.connect(q)}
@@ -518,19 +519,21 @@ function tone(type,f0,f1,vol,a,len){if(!AC)return;const t=AC.currentTime,o=AC.cr
 function shotSound(kind,P){
  if(kind==='bolt'){play('thunder',{off:.55,v:1.3+P,r:1.15-P*.2,echo:.7});play('electric',{v:1.2,dur:.45+P*.5,r:1.1});whoosh('highpass',6000,1500,.8+P,.002,.14,.7)}
  else if(kind==='fire'){play('fire',{off:.4,v:1.6+P,dur:.8+P*.9,r:.95,echo:.4});play('whoosh',{v:1.1,r:.65});play('crackle',{v:1,dur:1+P,r:.9});play('boom2',{v:.5+P*.5,r:.55,lp:900})}
- else if(kind==='orb'){play('whoosh',{v:1.1,r:.8});play('magic',{v:.9,r:.6,echo:.5});play('fire',{off:1,v:1.2,dur:.7+P*.5,r:1.25})}
- else if(kind==='ice'){play('whoosh',{v:1.2,r:1.35});play('magic',{v:.6,r:1.3,echo:.6});play('crackle',{v:1.6,r:2.3,hp:1800,dur:.7+P*.6});whoosh('highpass',7000,3000,.5+P*.5,.02,.6+P*.5)}
- else{play('whoosh',{v:1,r:.6});play('splash2',{v:1.1,r:.55});play('magic',{v:.6,r:.45});whoosh('bandpass',900,180,1,.01,.5,3)}}
+ else if(kind==='orb'){play('fire',{off:1.2,v:1.6+P,dur:.8+P*.9,r:1.12,echo:.4});play('whoosh',{v:1.1,r:.78});play('crackle',{v:1,dur:1+P,r:1.1});play('boom2',{v:.5+P*.5,r:.7,lp:1100})}
+ else if(kind==='ice'){/* freezing breath: cold rushing air and cracking ice */
+  play('spray',{v:2.2+P,r:1.15,hp:1500,dur:1+P*.6,echo:.5});play('wind',{off:1,v:1.8,r:1.9,hp:900,dur:1+P*.8});play('ice2',{v:2.2,r:.9,echo:.6});play('ice4',{v:1.8,r:1.1,delay:.14});play('ice1',{v:1.6,r:.8,delay:.32+P*.1,echo:.5})}
+ else{/* a jet of gas */
+  play('spray',{v:3+P,r:.68,dur:1.3+P*1.2,echo:.2});play('spray',{v:2,r:.5,lp:2500,delay:.08,dur:1.4+P});play('hiss1',{v:2.4,r:.6});play('hiss2',{v:1.6,r:.45,delay:.25})}}
 function blastSound(kind,P,near){const v=(.9+P)*near;
+ if(kind==='ice'){play('sub',{v:v*.8,r:1.1});play('glass',{v:v*2,r:.75,echo:.8});[['ice1',0,.7],['ice2',.05,1],['ice3',.16,.8],['ice4',.3,1.25],['ice2',.5,.65]].forEach(([n,d,r])=>play(n,{v:v*2,r,delay:d,echo:.8}));play('wind',{off:2,v:v*1.6,r:2,hp:1200,dur:1.4+P});return}
+ if(kind==='venom'){play('sub',{v:v*.7,r:.9,lp:250});play('spray',{v:v*3,r:.55,dur:2+P*1.5,echo:.4});play('hiss1',{v:v*2,r:.5,delay:.2});play('hiss2',{v:v*1.6,r:.4,delay:.6});play('bubbles',{v:v*1.8,r:.8,delay:.25,dur:1.8+P});return}
  play('boom',{v:v*1.4,r:.75-P*.2,echo:.8});play('sub',{v:v*1.6,r:.8-P*.2});
  if(kind==='bolt'){play('thunder',{off:.55,v:v*1.8,r:.95,echo:1});play('thunder',{off:.5,v:v,r:.65,delay:.45,echo:1});play('electric',{v:v,dur:.7});whoosh('highpass',5000,900,v*1.3,.001,.2)}
- else if(kind==='ice'){play('crackle',{v:v*2,r:1.9,hp:1500,dur:1.4});play('splash',{v:v*.8,r:1.7,hp:2500})}
- else if(kind==='venom'){play('splash',{v:v*1.3,r:.55});play('crackle',{v:v*1.4,r:2.6,hp:2500,dur:2+P})}
  else{play('crackle',{v:v*1.5,r:.85,dur:2+P*1.5,delay:.15});play('boom2',{v:v*.7,r:.6,delay:.18,echo:.6})}}
 let growl=null,nextRoar=0,lastRoar='';
 function stopVoice(){if(growl){for(const x of growl)x.g.gain.setTargetAtTime(.0001,AC.currentTime,.12);growl=null}nextRoar=0}
 function roar(){if(!VOICE.on){VOICE.on=true;VOICE.t=0;VOICE.age=0}VOICE.min=1.1}
-let lastBeat=0,birdT=2,stepT=0;
+let lastBeat=0,birdT=2,stepT=0,iceT=0;
 function sounds(dt){if(!AC)return;const t=AC.currentTime,fly=S.mode==='fly'||S.mode==='takeoff',V_=VOICE;
  windG.gain.setTargetAtTime(fly?Math.min(S.speed/90,1)*.55:.03,t,.2);windF.frequency.setTargetAtTime(250+S.speed*14,t,.2);
  const loud=V_.on&&(V_.held||V_.min>0);
@@ -538,8 +541,10 @@ function sounds(dt){if(!AC)return;const t=AC.currentTime,fly=S.mode==='fly'||S.m
   if(a){lastRoar=name;growl=[a,b];nextRoar=t+Math.max(BUF[name].duration/r-.5,.5)}}
  if(!loud&&growl){for(const x of growl)x.g.gain.setTargetAtTime(.0001,t,.25);growl=null;nextRoar=0}
  const c=S.charging?Math.min(S.charge,2)/2:0,k=D.shot;
- const lv={electric:k==='bolt'?c*1.8:k==='orb'?c*.5:0,fire:k==='fire'||k==='orb'?c*1.4:k==='venom'?c*.5:0,crackle:k==='fire'?c:k==='ice'||k==='venom'?c*1.4:0};
- for(const n in loops){loops[n].g.gain.setTargetAtTime(lv[n],t,.06);loops[n].s.playbackRate.setTargetAtTime((n==='crackle'&&k!=='fire'?2:.8)+c*.5,t,.1)}
+ const fiery=k==='fire'||k==='orb';
+ const lv={electric:k==='bolt'?c*1.8:0,fire:fiery?c*1.4:0,crackle:fiery?c:0,spray:k==='venom'?c*2.4:k==='ice'?c*.9:0,wind:k==='ice'?c*1.8:0};
+ for(const n in loops){loops[n].g.gain.setTargetAtTime(lv[n],t,.06);loops[n].s.playbackRate.setTargetAtTime(n==='spray'?(k==='ice'?1:.55)+c*.25:n==='wind'?1.5+c*.6:.8+c*.5,t,.1)}
+ iceT-=dt;if(c&&k==='ice'&&iceT<0){iceT=.12+Math.random()*.3*(1.2-c);play('ice'+(1+Math.random()*4|0),{v:.5+c,r:1+Math.random()*.6})}
  const beat=Math.floor(M.act.Fly.time/M.act.Fly.getClip().duration*2);if(beat!==lastBeat){lastBeat=beat;if(fly&&M.winged&&beat%2&&(S.flap>0||S.speed<28)&&WING.spread<.5)play('flap',{v:1.2,r:.62*D.pitch+Math.random()*.08})}
  stepT-=dt;if(S.mode==='ground'&&Math.abs(S.speed)>2&&stepT<0){stepT=clamp(4/Math.abs(S.speed),.26,.6);if(ground(S.p.x,S.p.z)<-.3)play('swim',{v:.5,r:1.2});else{play('step',{v:.9,r:.6+Math.random()*.15});play('sub',{v:.12,r:1.8,dur:.2})}}
  birdT-=dt;if(birdT<0){birdT=1+Math.random()*5;if(S.speed<15&&tod!==3){const f_=2200+Math.random()*1800;for(let i=0;i<3;i++)setTimeout(()=>tone('sine',f_,f_*(1.1+Math.random()*.3),.035,.02,.09),i*130)}else if(tod===3&&S.speed<15){for(let i=0;i<6;i++)setTimeout(()=>tone('sine',4300,4200,.012,.005,.04),i*60)}}}
@@ -681,7 +686,8 @@ function animate3(t,dt){
  /* wing beat: flap when working, settle into a spread glide when fast */
  const a=M.act.Fly,dur=a.getClip().duration,beat=S.flap>0||S.speed<28||S.pitch>.25||!M.winged;
  S.rate=lerp(S.rate||1,beat?(S.flap>0?1.5:1):1.1,soft(3));
- if(beat)a.time=(a.time+dt*S.rate*(M.winged?1:.6+S.speed/90))%dur;
+ if(M.winged&&opening()){const gap=((M.open-a.time+dur*1.5)%dur)-dur/2;a.time=(a.time+clamp(gap,-dt*2.5,dt*2.5)+dur)%dur}
+ else if(beat)a.time=(a.time+dt*S.rate*(M.winged?1:.6+S.speed/90))%dur;
  else{const gap=(M.glide-a.time+dur)%dur,move=Math.min(gap,dt*S.rate);a.time=(a.time+(gap>dur-.04?0:move))%dur}
  /* head layer: roar holds its open-mouth pose while the key is down, charging opens the mouth */
  const V_=VOICE;V_.min-=dt;
