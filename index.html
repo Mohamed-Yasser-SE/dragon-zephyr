@@ -49,7 +49,15 @@ button{font:inherit;color:#fff;border:1px solid #fff7;background:#0007;border-ra
 @media(max-height:500px){#start{line-height:1.45}#keys{font-size:12px}#logo{width:56px}}
 #dbtn{display:none;position:fixed;left:calc(50% + 4px);top:8px;padding:5px 14px;z-index:2}.mob #dbtn{display:block}
 @media(orientation:portrait){.mob #dbtn{left:max(10px,env(safe-area-inset-left));top:calc(clamp(84px,24vmin,150px) + 58px)}}
-#boot{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(#0e1830,#27406b);color:#fff;font-family:system-ui,sans-serif;direction:rtl;text-align:center}#boot .boot-logo{width:clamp(76px,18vmin,132px);height:auto;flex:none}#boot h1{margin:0;color:#ffd590;font-size:clamp(26px,6vw,42px)}#boot .sp{width:42px;height:42px;border:4px solid #ffffff26;border-top-color:#ffc24a;border-radius:50%;animation:dzSpin .9s linear infinite}@keyframes dzSpin{to{transform:rotate(360deg)}}</style></head><body>
+#boot{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(#0e1830,#27406b);color:#fff;font-family:system-ui,sans-serif;direction:rtl;text-align:center}#boot .boot-logo{width:clamp(76px,18vmin,132px);height:auto;flex:none}#boot h1{margin:0;color:#ffd590;font-size:clamp(26px,6vw,42px)}#boot .sp{width:42px;height:42px;border:4px solid #ffffff26;border-top-color:#ffc24a;border-radius:50%;animation:dzSpin .9s linear infinite}@keyframes dzSpin{to{transform:rotate(360deg)}}</style><!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-2GKEWVQX0V"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-2GKEWVQX0V');
+</script>
+</head><body>
 <div id="boot"><img src="logo.svg" class="boot-logo" alt="Dragon Zephyr"><h1>Dragon Zephyr</h1><div class="sp"></div><div>جاري تحميل اللعبة...</div></div>
 <div id="hud">الطاقة<div class="bar"><i id="st" style="background:#6fe08a"></i></div>شحنة النار<div class="bar"><i id="ch" style="background:#ff8a2a;width:0"></i></div><div id="info"></div></div>
 <div id="msg"></div>
