@@ -3,6 +3,7 @@ Dragon Zephyr — © 2026 Mohamed Yasser Ali (محمد ياسر علي)
 
 فك الضغط كله في فولدر واحد، وافتح index.html في Chrome أو Edge (محتاج إنترنت).
 Dragon models: Fire Dragon, Eastern Dragon, Shadow Dragon by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+"Bone Dragon" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0 (simplified)
 Effects: "FireBall" by tamminen https://sketchfab.com/3d-models/fireball-1db91a370a33485dac4a764ea8eb91b9
 "Fireball | energy sphere" by Adamante https://sketchfab.com/3d-models/fireball-energy-sphere-4d8f95f28398453d8d5620fe301d39f8
 Both CC BY 4.0 http://creativecommons.org/licenses/by/4.0/

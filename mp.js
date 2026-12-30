@@ -1054,7 +1054,15 @@
     else sendToHost(pkt);
   };
 
+  /* used by fx.js when a fire breath touches an enemy */
+  MP.hit = function (id) {
+    if (!MP.playing || MP.dead || MP.ended) return;
+    if (MP.isHost) applyDamage(id, MP.myId);
+    else sendToHost({ t: 'hit', victim: id, attacker: MP.myId });
+  };
+
   function spawnRemoteProjectile(pkt) {
+    if (pkt.shot === 'breath') { window.__fx?.remoteBreath(pkt.owner); return; }
     const g = G();
     const pos = g.Vec3(pkt.p[0], pkt.p[1], pkt.p[2]);
     const vel = g.Vec3(pkt.v[0], pkt.v[1], pkt.v[2]);
