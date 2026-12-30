@@ -13,3 +13,4 @@ Trees (simplified): "Mighty Oak Trees" by Jagobo https://sketchfab.com/3d-models
 Both CC BY 4.0
 
 Sounds: CC0 recordings from Kenney (kenney.nl) and OpenGameArt authors, via the npm package game-sound-effects.
+Fonts: Cairo and Cinzel, SIL Open Font License 1.1

@@ -58,6 +58,7 @@ button{font:inherit;color:#fff;border:1px solid #fff7;background:#0007;border-ra
   gtag('config', 'G-2GKEWVQX0V');
 </script>
 <style>@media(pointer:coarse) and (orientation:landscape){#pad{grid-template-columns:repeat(3,var(--b))}}</style>
+<link rel="stylesheet" href="ui.css">
 </head><body>
 <div id="boot"><img src="logo.svg" class="boot-logo" alt="Dragon Zephyr"><h1>Dragon Zephyr</h1><div class="sp"></div><div>جاري تحميل اللعبة...</div></div>
 <div id="hud">الطاقة<div class="bar"><i id="st" style="background:#6fe08a"></i></div>شحنة النار<div class="bar"><i id="ch" style="background:#ff8a2a;width:0"></i></div><div id="info"></div></div>
@@ -79,7 +80,7 @@ button{font:inherit;color:#fff;border:1px solid #fff7;background:#0007;border-ra
 <div style="margin-top:0">بتلعب على إيه؟</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button id="gom">📱 موبايل</button><button id="go">💻 كمبيوتر</button></div>
 <div id="dl"><button id="install">📲 نزّل اللعبة على جهازك</button></div>
 <div id="dlnote" hidden></div>
-<div id="keys">W انقضاض / قدّام · S ارفع لفوق / ورا · A و D لف<br>مسافة: رفرفة، إقلاع، نط · Shift: فرملة للهبوط<br>F أو الماوس: ضربة (طوّل الضغط للضربة القوية)<br>G: نَفَس متواصل من بُق التنين<br>Ctrl: تشغيل أو فصل التحكم بالماوس (وهو شغال التنين بيروح ناحية ما تحرّكه)<br>E: اتسلق الشجرة · R: زئير (طوّل الضغط) · T: وقت اليوم · C: الكاميرا · N: الخريطة · 1-5: غيّر التنين · M: كتم الصوت<br>علشان تنزل على فرع: قرب منه وفرمل بـ Shift<br>في المية بيعوم، ومسافة تقلع منها</div>
+<div id="keys">W انقضاض / قدّام · S ارفع لفوق / ورا · A و D لف<br>مسافة: رفرفة، إقلاع، نط · Shift: فرملة للهبوط<br>F أو الماوس: ضربة (طوّل الضغط للضربة القوية)<br>G: نَفَس متواصل من بُق التنين<br>Ctrl: تشغيل أو فصل التحكم بالماوس (وهو شغال التنين بيروح ناحية ما تحرّكه)<br>E: اتسلق الشجرة · R: زئير (طوّل الضغط) · T: وقت اليوم · C: الكاميرا · N: الخريطة · 1-6: غيّر التنين · M: كتم الصوت<br>علشان تنزل على فرع: قرب منه وفرمل بـ Shift<br>في المية بيعوم، ومسافة تقلع منها</div>
 <div id="pick"></div><div id="times" style="display:flex;gap:6px;margin-top:6px"></div><div style="font-size:11px;opacity:.7;margin-top:10px">موديلات التنانين: Fire Dragon · Eastern Dragon · Shadow Dragon · Bone Dragon · Billy Goat · Dairy Cow · Woolly Sheep — vinish.dev (vinish.dev/free-3d-models) · CC BY 4.0<br>تأثيرات النار: FireBall — tamminen · Fireball | energy sphere — Adamante (Sketchfab) · CC BY 4.0<br>الشجر: Mighty Oak Trees — Jagobo · Tree Animate — RandyGF (Sketchfab) · CC BY 4.0<br>الأصوات: تسجيلات CC0 من Kenney و OpenGameArt</div></div>
 <script src="models.js"></script>
 <script src="bone.js"></script>
@@ -4156,7 +4157,7 @@ function main(){page(`<h1>Dragon Zephyr</h1><p>اختار تنينك وطير ف
 const li=document.createElement("img");li.src="logo.svg";li.alt="Dragon Zephyr";li.className="home-logo";h.firstChild.prepend(li);dl&&$("#ins").append(dl,note||"");
 $("#cr").onclick=()=>window.__mp?.openCreate?.();$("#jn").onclick=()=>window.__mp?.openJoin?.();$("#ow").onclick=device;$("#hw").onclick=()=>{page("<h2>تتلعب إزاي</h2><p>"+document.getElementById("keys").innerHTML+"</p><p>على الموبايل: استخدم عصاية التحكم والزراير اللي على الشاشة.</p>"+back);$("#bk").onclick=main}}
 function device(){page('<h2>بتلعب على إيه؟</h2><button id="m">📱 موبايل</button><button id="c">💻 كمبيوتر</button>'+back);$("#bk").onclick=main;$("#m").onclick=()=>{mob=!0;pick()};$("#c").onclick=()=>{mob=!1;pick()}}
-function shot(i){const r=ur[i].m.root,par=r.parent,p=r.position.clone(),q=r.quaternion.clone(),vis=r.visible,sc=new Ve.constructor;sc.background=new Q(11064560);const sun=new Di(16777215,2.5);sun.position.set(1,2,-2);sc.add(new Vr(16777215,8030370,4),sun,r);r.visible=!0;r.position.set(0,0,0);r.quaternion.identity();r.updateMatrixWorld(!0);const box=(new Jt).setFromObject(r,!0),m=box.getCenter(Me()),d=box.getSize(Me()).length(),cam=new qt.constructor(35,1.5,.1,5e3);cam.position.set(m.x+d*.75,m.y+d*.35,m.z-d*.75);cam.lookAt(m);St.setSize(300,200,!1);St.render(sc,cam);const c=document.createElement("canvas");c.width=300;c.height=200;c.getContext("2d").drawImage(St.domElement,0,0,300,200);St.setSize(innerWidth,innerHeight,!1);par?par.add(r):sc.remove(r);r.position.copy(p);r.quaternion.copy(q);r.visible=vis;return c.toDataURL()}
+function shot(i){const r=ur[i].m.root,par=r.parent,p=r.position.clone(),q=r.quaternion.clone(),vis=r.visible,sc=new Ve.constructor;sc.background=new Q(1845562);const sun=new Di(16777215,2.5);sun.position.set(1,2,-2);sc.add(new Vr(16777215,8030370,4),sun,r);r.visible=!0;r.position.set(0,0,0);r.quaternion.identity();r.updateMatrixWorld(!0);const box=(new Jt).setFromObject(r,!0),m=box.getCenter(Me()),d=box.getSize(Me()).length(),cam=new qt.constructor(35,1.5,.1,5e3);cam.position.set(m.x+d*.75,m.y+d*.35,m.z-d*.75);cam.lookAt(m);St.setSize(300,200,!1);St.render(sc,cam);const c=document.createElement("canvas");c.width=300;c.height=200;c.getContext("2d").drawImage(St.domElement,0,0,300,200);St.setSize(innerWidth,innerHeight,!1);par?par.add(r):sc.remove(r);r.position.copy(p);r.quaternion.copy(q);r.visible=vis;return c.toDataURL()}
 function pick(){page("<h2>اختار التنين</h2>"+ur.map((d,i)=>`<button class="dg${i===sel?" on":""}"><span></span>${d.name}<br><small>${d.desc}</small></button>`).join("")+'<p><button id="st">🔥 ابدأ</button></p>'+back);$("#bk").onclick=device;
 all(".dg").forEach((el,i)=>{el.onclick=()=>{sel=i;all(".dg").forEach((x,j)=>x.classList.toggle("on",i===j))};try{const im=new Image;im.src=shot(i);el.firstChild.replaceWith(im)}catch(err){console.warn(err)}});
 $("#st").onclick=()=>{h.remove();Lu(sel);document.getElementById(mob?"gom":"go").click()}}
@@ -4166,5 +4167,6 @@ window.__g={step:Lp,ground:pt,WING:Vn,nextCam:Du,begin:Iu,explode:wp,HOT:jt,RED:
 <script src="fx.js" defer></script>
 <script src="farm.js" defer></script>
 <script src="controls.js" defer></script>
+<script src="ui.js" defer></script>
 <script src="mp.js" defer></script>
 </body></html>
