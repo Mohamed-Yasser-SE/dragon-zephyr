@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#070d18"><meta name="apple-mobile-web-app-capable" content="yes">
-<title>Dragon Zephyr — محمد ياسر علي</title>
+<title>Last Dragon — محمد ياسر علي</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#0b1420;font-family:system-ui,sans-serif;color:#fff;touch-action:none;user-select:none}
 canvas{display:block}
@@ -60,22 +60,13 @@ button{font:inherit;color:#fff;border:1px solid #fff7;background:#0007;border-ra
 <style>@media(pointer:coarse) and (orientation:landscape){#pad{grid-template-columns:repeat(3,var(--b))}}</style>
 <link rel="stylesheet" href="ui.css">
 </head><body>
-<div id="boot"><img src="logo.svg" class="boot-logo" alt="Dragon Zephyr"><h1>Dragon Zephyr</h1><div class="sp"></div><div>جاري تحميل اللعبة...</div></div>
+<div id="boot"><img src="logo.svg" class="boot-logo" alt="Last Dragon"><h1>Last Dragon</h1><div class="sp"></div><div>جاري تحميل اللعبة...</div></div>
 <div id="hud">الطاقة<div class="bar"><i id="st" style="background:#6fe08a"></i></div>شحنة النار<div class="bar"><i id="ch" style="background:#ff8a2a;width:0"></i></div><div id="info"></div></div>
 <div id="msg"></div>
-<div id="mark">Dragon Zephyr · © 2026 محمد ياسر علي</div>
+<div id="mark">Last Dragon · © 2026 محمد ياسر علي</div>
 <canvas id="map" width="340" height="340"></canvas><button id="tbtn">☀ / ☾</button><button id="cbtn">📷 كاميرا</button><button id="dbtn">🐉 تنين</button>
-<div id="start"><svg id="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<defs><radialGradient id="bg" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="#27406b"/><stop offset="1" stop-color="#070d18"/></radialGradient>
-<linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".5" stop-color="#ff9a2e"/><stop offset="1" stop-color="#c2341b"/></linearGradient></defs>
-<rect width="512" height="512" rx="112" fill="url(#bg)"/>
-<circle cx="256" cy="256" r="196" fill="none" stroke="#ffd590" stroke-width="7" opacity=".55"/>
-<path fill="url(#fl)" d="M240 252C205 160 130 105 48 112c34 24 52 52 58 82 24-12 50-10 66 8-4 20 0 38 10 50 20-14 44-12 58 0zM272 252c35-92 110-147 192-140-34 24-52 52-58 82-24-12-50-10-66 8 4 20 0 38-10 50-20-14-44-12-58 0z"/>
-<path fill="url(#fl)" d="M256 150l22 46 30-22-8 56c14 30 6 62-16 88l-10 44-18 20-18-20-10-44c-22-26-30-58-16-88l-8-56 30 22z"/>
-<path fill="#0b1220" d="M222 260l24 14-6 12zM290 260l-24 14 6 12zM244 346l6 8-10 2zM268 346l-6 8 10 2z"/>
-<text x="256" y="452" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="44" letter-spacing="6" fill="#ffd590">ZEPHYR</text>
-</svg>
-<h1 dir="ltr">Dragon Zephyr</h1>
+<div id="start"><img id="logo" src="logo.svg" alt="Last Dragon">
+<h1 dir="ltr">Last Dragon</h1>
 <div id="owner">© 2026 محمد ياسر علي · Mohamed Yasser Ali</div>
 <div style="margin-top:0">بتلعب على إيه؟</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button id="gom">📱 موبايل</button><button id="go">💻 كمبيوتر</button></div>
 <div id="dl"><button id="install">📲 نزّل اللعبة على جهازك</button></div>
@@ -4153,8 +4144,8 @@ document.getElementById("go").onclick=()=>Iu(!1);document.getElementById("gom").
 ;(()=>{const css=document.createElement("style");css.textContent=`#home{position:fixed;inset:0;z-index:1000;overflow:auto;background:linear-gradient(#0e1830,#27406b);color:#fff;direction:rtl;text-align:center;padding:24px 14px;font-family:system-ui,sans-serif}#home button{font:inherit;color:#fff;background:#31538c;border:2px solid #ffffff33;border-radius:12px;padding:12px 18px;margin:6px;cursor:pointer}#home button.on{border-color:#ffc24a}#home button:disabled{opacity:.45}#home img{display:block;width:150px;height:100px;border-radius:8px;margin-bottom:6px}#home>div{max-width:720px;margin:auto}#home>div>svg,#home img.home-logo{width:120px;height:120px;display:inline-block;border-radius:0;margin:0 auto 6px}`;document.head.appendChild(css);
 const h=document.createElement("div");h.id="home";document.body.appendChild(h);let mob=!1,sel=0;const dl=document.getElementById("dl"),note=document.getElementById("dlnote");
 const page=html=>{h.innerHTML="<div>"+html+"</div>";h.scrollTop=0},$=q=>h.querySelector(q),all=q=>h.querySelectorAll(q),back='<p><button id="bk">⬅ رجوع</button></p>';
-function main(){page(`<h1>Dragon Zephyr</h1><p>اختار تنينك وطير فوق عالم مفتوح: غابات ومية وشجر عملاق، ونار تطلعها من بُقك.</p><p><button id="ow">🌍 العالم المفتوح</button><button id="hw">📖 تتلعب إزاي</button></p><p><button id="cr">➕ إنشاء غرفة</button><button id="jn">🚪 دخول غرفة</button></p><div id="ins"></div><p><small>© 2026 محمد ياسر علي</small></p>`);
-const li=document.createElement("img");li.src="logo.svg";li.alt="Dragon Zephyr";li.className="home-logo";h.firstChild.prepend(li);dl&&$("#ins").append(dl,note||"");
+function main(){page(`<h1>Last Dragon</h1><p>اختار تنينك وطير فوق عالم مفتوح: غابات ومية وشجر عملاق، ونار تطلعها من بُقك.</p><p><button id="ow">🌍 العالم المفتوح</button><button id="hw">📖 تتلعب إزاي</button></p><p><button id="cr">➕ إنشاء غرفة</button><button id="jn">🚪 دخول غرفة</button></p><div id="ins"></div><p><small>© 2026 محمد ياسر علي</small></p>`);
+const li=document.createElement("img");li.src="logo.svg";li.alt="Last Dragon";li.className="home-logo";h.firstChild.prepend(li);dl&&$("#ins").append(dl,note||"");
 $("#cr").onclick=()=>window.__mp?.openCreate?.();$("#jn").onclick=()=>window.__mp?.openJoin?.();$("#ow").onclick=device;$("#hw").onclick=()=>{page("<h2>تتلعب إزاي</h2><p>"+document.getElementById("keys").innerHTML+"</p><p>على الموبايل: استخدم عصاية التحكم والزراير اللي على الشاشة.</p>"+back);$("#bk").onclick=main}}
 function device(){page('<h2>بتلعب على إيه؟</h2><button id="m">📱 موبايل</button><button id="c">💻 كمبيوتر</button>'+back);$("#bk").onclick=main;$("#m").onclick=()=>{mob=!0;pick()};$("#c").onclick=()=>{mob=!1;pick()}}
 function shot(i){const r=ur[i].m.root,par=r.parent,p=r.position.clone(),q=r.quaternion.clone(),vis=r.visible,sc=new Ve.constructor;sc.background=new Q(1845562);const sun=new Di(16777215,2.5);sun.position.set(1,2,-2);sc.add(new Vr(16777215,8030370,4),sun,r);r.visible=!0;r.position.set(0,0,0);r.quaternion.identity();r.updateMatrixWorld(!0);const box=(new Jt).setFromObject(r,!0),m=box.getCenter(Me()),d=box.getSize(Me()).length(),cam=new qt.constructor(35,1.5,.1,5e3);cam.position.set(m.x+d*.75,m.y+d*.35,m.z-d*.75);cam.lookAt(m);St.setSize(300,200,!1);St.render(sc,cam);const c=document.createElement("canvas");c.width=300;c.height=200;c.getContext("2d").drawImage(St.domElement,0,0,300,200);St.setSize(innerWidth,innerHeight,!1);par?par.add(r):sc.remove(r);r.position.copy(p);r.quaternion.copy(q);r.visible=vis;return c.toDataURL()}

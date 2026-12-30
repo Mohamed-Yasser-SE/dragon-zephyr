@@ -1,6 +1,6 @@
-<p align="center"><img src="logo.svg" width="160" alt="Dragon Zephyr"></p>
+<p align="center"><img src="logo.svg" width="160" alt="Last Dragon"></p>
 
-# Dragon Zephyr
+# Last Dragon
 
 **© 2026 Mohamed Yasser Ali (محمد ياسر علي)**
 

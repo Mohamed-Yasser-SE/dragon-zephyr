@@ -1,4 +1,4 @@
-/* Dragon Zephyr — body effects, every dragon's breath, and what it does to the world
+/* Last Dragon — body effects, every dragon's breath, and what it does to the world
  * © 2026 Mohamed Yasser Ali */
 (() => {
 'use strict';

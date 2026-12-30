@@ -1,4 +1,4 @@
-/* Dragon Zephyr — mouse steering on computers, and a way out of every mode
+/* Last Dragon — mouse steering on computers, and a way out of every mode
  * © 2026 Mohamed Yasser Ali */
 (() => {
 'use strict';

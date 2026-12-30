@@ -1,4 +1,4 @@
-/* Dragon Zephyr — menu artwork and layout
+/* Last Dragon — menu artwork and layout
  * © 2026 Mohamed Yasser Ali */
 (() => {
 'use strict';

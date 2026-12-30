@@ -1,4 +1,4 @@
-/* Dragon Zephyr — farm animals that wander the open world and can be hunted
+/* Last Dragon — farm animals that wander the open world and can be hunted
  * © 2026 Mohamed Yasser Ali */
 (() => {
 'use strict';

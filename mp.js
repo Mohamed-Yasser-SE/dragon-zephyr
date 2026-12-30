@@ -1,4 +1,4 @@
-/* Dragon Zephyr — Multiplayer Module (PeerJS / WebRTC)
+/* Last Dragon — Multiplayer Module (PeerJS / WebRTC)
  * © 2026 Mohamed Yasser Ali
  *
  * Organized in 3 clear stages:
