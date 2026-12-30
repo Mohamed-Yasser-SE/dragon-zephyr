@@ -114,12 +114,15 @@ async function start(g) {
       for (const a of herd) if (!a.dead && a.root.visible && Math.hypot(a.x - p.x, a.z - p.z) < radius * .8 + 1.5 && Math.abs(a.root.position.y + 1.5 - p.y) < radius + 3) kill(a, el);
     },
     /* a breath: a third of a second inside it is enough */
-    stream(from, dir, el, dt) {
+    stream(from, dir, el, dt, reach) {
       for (const a of herd) {
         if (a.dead || !a.root.visible) continue;
-        const x = a.x - from.x, y = a.root.position.y + 1.5 - from.y, z = a.z - from.z, along = x * dir.x + y * dir.y + z * dir.z;
-        if (along < 0 || along > 48) continue;
-        if (Math.hypot(x - dir.x * along, y - dir.y * along, z - dir.z * along) > 3 + along * .14) continue;
+        const x = a.x - from.x, z = a.z - from.z, flat = Math.hypot(dir.x, dir.z) || 1;
+        /* measured along the ground, so an animal just below the mouth is caught too */
+        const along = (x * dir.x + z * dir.z) / flat;
+        if (along < -3 || along > reach) continue;
+        if (Math.abs(x * dir.z - z * dir.x) / flat > 3 + along * .16) continue;
+        if (Math.abs(a.root.position.y + 1.5 - (from.y + dir.y / flat * Math.max(along, 0))) > 7 + along * .15) continue;
         a.hurt += dt; if (a.hurt > .3) kill(a, el); else if (a.state !== 'Gallop') flee(a, from.x, from.z);
       }
     },

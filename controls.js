@@ -14,10 +14,43 @@ function start(g) {
       padding:3px 12px;font-size:13px;z-index:40;display:none}
     .mob #exit{left:calc(clamp(84px,24vmin,150px) + max(10px,env(safe-area-inset-left)) + 8px);font-size:12px;padding:2px 10px}
     #mouse-tag{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#0008;border-radius:20px;padding:3px 14px;font:13px system-ui,sans-serif;
-      color:#fff;white-space:nowrap;pointer-events:none;z-index:3;display:none}`;
+      color:#fff;white-space:nowrap;pointer-events:none;z-index:3;display:none}
+    #aim{position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid #fffc;border-radius:50%;box-shadow:0 0 4px #000,inset 0 0 4px #000;
+      pointer-events:none;z-index:1;display:none;left:0;top:0}
+    #aim::after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff;box-shadow:0 0 3px #000}
+    #aim.on{border-color:#ff4a3a;width:34px;height:34px;margin:-17px 0 0 -17px}#aim.on::after{background:#ff4a3a}`;
   document.head.appendChild(css);
   const exit = document.createElement('button'); exit.id = 'exit'; exit.textContent = '✕ خروج'; document.body.appendChild(exit);
   const tag = document.createElement('div'); tag.id = 'mouse-tag'; tag.dir = 'rtl'; document.body.appendChild(tag);
+
+  /* ---------- the aiming mark: exactly where a shot fired now would go off ---------- */
+  const mark = document.createElement('div'); mark.id = 'aim'; document.body.appendChild(mark);
+  function aim() {
+    const S = g.S, mp = window.__mp;
+    if (!inGame() || overlayOpen() || mp?.dead || S.mode === 'climb') { mark.style.display = 'none'; return; }
+    g.root.updateMatrixWorld(true);
+    /* the same start, direction and reach the game gives the shot */
+    const p = g.mouth(), dir = g.Vec3(0, S.mode === 'fly' ? 0 : .03, -1).applyQuaternion(g.root.quaternion).normalize();
+    const reach = (105 + S.speed) * 3, step = 1.5, flat = Math.hypot(dir.x, dir.z) || 1;
+    const beside = (x, z) => Math.abs((x - p.x) * dir.z - (z - p.z) * dir.x) / flat;
+    const trees = g.trees.filter(t => beside(t.x, t.z) < 6 * t.s && (t.x - p.x) * dir.x + (t.z - p.z) * dir.z > -6);
+    const beasts = (window.__farm?.herd || []).filter(a => !a.dead && a.root.visible && beside(a.x, a.z) < 3);
+    const enemies = mp?.active ? [...mp.remotes.values()].filter(r => r.root) : [];
+    let target = false;
+    for (let d = 0; d < reach; d += step) {
+      p.addScaledVector(dir, step);
+      if (beasts.some(a => Math.hypot(p.x - a.x, p.z - a.z) < 2.6 && Math.abs(p.y - a.root.position.y - 1.5) < 3) ||
+          enemies.some(r => r.root.position.distanceTo(p) < 9.5)) { target = true; break; }
+      if (p.y < Math.max(g.ground(p.x, p.z), 0) ||
+          g.giants.some(G => p.y < G.y + 30 * G.s && Math.hypot(p.x - G.x, p.z - G.z) < G.r + 1) ||
+          trees.some(t => Math.abs(t.x - p.x) < 4 * t.s && Math.abs(t.z - p.z) < 4 * t.s && p.y < t.y + 15 * t.s)) break;
+    }
+    p.project(g.cam);
+    if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) { mark.style.display = 'none'; return; }
+    mark.style.display = 'block';
+    mark.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px,${(1 - p.y) / 2 * innerHeight}px)`;
+    mark.classList.toggle('on', target);
+  }
 
   /* ---------- leaving ---------- */
   let leaving = false;
@@ -68,6 +101,7 @@ function start(g) {
   /* steer through the same stick the phone uses, so the flight model is unchanged */
   (function frame() {
     requestAnimationFrame(frame);
+    aim();
     const S = g.S, K = g.K;
     exit.style.display = inGame() && !overlayOpen() ? 'block' : 'none';
     if (locked() && (overlayOpen() || !inGame())) document.exitPointerLock();

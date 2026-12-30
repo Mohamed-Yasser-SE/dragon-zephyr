@@ -200,7 +200,7 @@ function start(g) {
       vertexShader: decalVert, fragmentShader: decalFrag, transparent: true, depthWrite: false, side: 2, polygonOffset: true, polygonOffsetFactor: -2 });
     const m = new g.Mesh(geo, mat); m.position.set(x, 0, z); m.renderOrder = 1; g.scene.add(m);
     decals.push({ el, x, z, r, m, t: 0 });
-    if (decals.length > 24) drop(0);
+    if (decals.length > (mobile() ? 30 : 56)) drop(0);
   }
   function drop(i) { const d = decals[i]; g.scene.remove(d.m); d.m.geometry.dispose(); d.m.material.dispose(); decals.splice(i, 1); }
 
@@ -232,18 +232,27 @@ function start(g) {
 
   /* the stream touches trees along its way, and the ground where it lands */
   const touchT = new Map();
-  function touch(el, from, dir, dt, who) {
+  /* the flame is a cone: thin at the mouth, wider farther out. Everything inside it, all the way along, is hit */
+  const reachOf = speed => 36 + speed * .4;
+  function touch(el, from, dir, speed, dt, who) {
     let t = (touchT.get(who) || 0) - dt; if (t > 0) { touchT.set(who, t); return; } touchT.set(who, .25);
+    const reach = reachOf(speed), samples = [];
+    for (let d = 1; d <= reach; d += 4) samples.push({ p: from.clone().addScaledVector(dir, d), r: 2.5 + d * .17 });
     for (const q of g.trees) {
-      const x = q.x - from.x, y = q.y + 8 * q.s - from.y, z = q.z - from.z, along = x * dir.x + y * dir.y + z * dir.z;
-      if (along < 0 || along > 46) continue;
-      if (Math.hypot(x - dir.x * along, y - dir.y * along, z - dir.z * along) < 5 * q.s + along * .12) hitTree(el, q);
+      if (Math.abs(q.x - from.x) > reach + 12 || Math.abs(q.z - from.z) > reach + 12) continue;
+      if (samples.some(({ p, r }) => p.y > q.y - 2 - r && p.y < q.y + 17 * q.s + r && Math.hypot(p.x - q.x, p.z - q.z) < r + 4 * q.s)) hitTree(el, q);
     }
-    const p = V();
-    for (let d = 6; d < 48; d += 4) {
-      p.copy(from).addScaledVector(dir, d);
-      if (p.y <= Math.max(g.ground(p.x, p.z), 0) + 1.5) { around(el, p.clone(), 6); break; }
-      if (g.giants.some(G => p.y < G.top && Math.hypot(p.x - G.x, p.z - G.z) < G.r + 2)) { around(el, p.clone(), 3); break; }
+    for (const G of g.giants) {
+      const s = samples.find(({ p, r }) => p.y < G.top + r && Math.hypot(p.x - G.x, p.z - G.z) < G.r + r);
+      if (s) { const a = Math.atan2(s.p.z - G.z, s.p.x - G.x); lingerAt(el, V(G.x + Math.cos(a) * (G.r + 1), s.p.y, G.z + Math.sin(a) * (G.r + 1)), 1.4, 6); }
+    }
+    /* the ground underneath, wherever the flame comes close enough to lick it */
+    for (const { p, r } of samples) {
+      const floor = Math.max(g.ground(p.x, p.z), 0);
+      if (p.y - floor > r + 4) continue;
+      decal(el, p.x, p.z, Math.min(2.5 + r * .8, 9));
+      if (Math.random() < .3) lingerAt(el, V(p.x, floor + .8, p.z), 1, 3);
+      if (p.y < floor) break;                       /* the flame stops at the ground */
     }
   }
 
@@ -267,8 +276,8 @@ function start(g) {
     if (el === 'bolt' && Math.random() < dt * 28) g.bolt(from, from.clone().addScaledVector(dir, 14 + Math.random() * 24).add(V(rnd() * 8, rnd() * 8, rnd() * 8)), .1 + Math.random() * .12, .08, col(VIOLET), 2, .18);
     if ((el === 'fire' || el === 'orb' || el === 'black') && Math.random() < dt * 14) smoke.add(from.clone().addScaledVector(dir, 26 + Math.random() * 14), dir.clone().multiplyScalar(14).add(V(rnd() * 8, 4, rnd() * 8)), 3, 1.3, el === 'black' ? [.006, .014, .009] : [.09, .07, .06], { grow: 3, a: el === 'black' ? .7 : .45, up: 4 });
     if ((el === 'fire' || el === 'orb' || el === 'black') && Math.random() < dt * 30) flames.add(from.clone(), dir.clone().multiplyScalar(45 + speed).add(V(rnd(), rnd(), rnd()).multiplyScalar(34)), .22, .9, el === 'black' ? PHOS : el === 'orb' ? GOLD : FIRE2, { grow: 0, drag: 1, up: -12 });
-    touch(el, from, dir, dt, who);
-    if (own) window.__farm?.stream(from, dir, el, dt);
+    touch(el, from, dir, speed, dt, who);
+    if (own) window.__farm?.stream(from, dir, el, dt, reachOf(speed));
   }
 
   /* ---------- the sound of a breath: one continuous voice built from layers ---------- */
@@ -392,7 +401,7 @@ function start(g) {
         for (const [id, r] of mp.remotes) {
           const pl = mp.players.get(id); if (!pl || pl.dead || !r.root) continue;
           const to = r.root.position.clone().sub(from), along = to.dot(dir);
-          if (along < 0 || along > 48 || to.addScaledVector(dir, -along).length() > 5 + along * .18) continue;
+          if (along < -2 || along > reachOf(S.speed) || to.addScaledVector(dir, -along).length() > 6 + along * .18) continue;
           const t = (hitT.get(id) || .25) + dt;
           if (t >= .6) { hitT.set(id, 0); mp.hit && mp.hit(id); } else hitT.set(id, t);
         }
