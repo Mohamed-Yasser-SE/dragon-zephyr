@@ -391,7 +391,7 @@ function start(g) {
     if (on) {
       fuel -= dt / 3.5; if (fuel <= 0) { fuel = 0; tired = true; }
       M.root.updateMatrixWorld(true);
-      const from = g.mouth(), dir = V(0, S.mode === 'fly' ? -.02 : -.05, -1).applyQuaternion(g.root.quaternion).normalize();
+      const from = g.mouth(), dir = window.__look ? window.__look.dir(S.mode === 'fly' ? -.02 : -.05) : V(0, S.mode === 'fly' ? -.02 : -.05, -1).applyQuaternion(g.root.quaternion).normalize();
       breathe(el, from, dir, S.speed, dt, true, 'me');
       g.VOICE.atk = true; g.VOICE.at = M.atkH.peak;            /* mouth wide open */
       S.shake = Math.max(S.shake, .12);
