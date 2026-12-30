@@ -30,7 +30,7 @@ function start(g) {
       float a=smoothstep(.46,.08,d)*(1.-smoothstep(.55,1.,age))*smoothstep(0.,.03,age);
       float heat=clamp(1.15-d*2.4-age*1.1+(k-.5)*.5,0.,1.);
       vec3 c=mix(vCol*.35,vCol*.8,smoothstep(0.,.5,heat));
-      c=mix(c,vec3(1.25,.65,.16)*(.4+vCol*.6),smoothstep(.55,1.,heat));
+      c=mix(c,vCol.g>vCol.r?vec3(.08,.6,.2):vec3(1.25,.65,.16)*(.4+vCol*.6),smoothstep(.55,1.,heat));
       gl_FragColor=vec4(c,a*.6); if(a<.01) discard; }`;
   const smokeFrag = noise + `void main(){ vec2 uv=gl_PointCoord-.5; uv.y=-uv.y; float age=vDat.x, s=vDat.y*53.;
       float k=fbm(uv*3.5+vec2(s+uT*.35,-uT*.6)), k2=fbm(uv*7.-vec2(uT*.5,s));
@@ -38,6 +38,15 @@ function start(g) {
       float a=smoothstep(.48,.12,d)*(1.-age)*smoothstep(0.,.12,age)*vDat.z;
       vec3 c=vCol*(.55+k*.7+uv.y*.8+(k2-.5)*.35);
       gl_FragColor=vec4(c,a); if(a<.01) discard; }`;
+
+  /* black fire: a dark body with a phosphor-green rim that licks and flickers */
+  const darkFrag = noise + `void main(){ vec2 uv=gl_PointCoord-.5; uv.y=-uv.y; float age=vDat.x, s=vDat.y*41.;
+      float k=fbm(uv*4.+vec2(s,-uT*5.)), k2=fbm(uv*9.+vec2(-uT*3.,s));
+      float d=length(uv*vec2(1.2,1.-.3*step(0.,uv.y)))+(k-.5)*.65;
+      float a=smoothstep(.47,.2,d)*(1.-smoothstep(.6,1.,age))*smoothstep(0.,.03,age);
+      float rim=smoothstep(.25,.43,d+(k2-.5)*.22);
+      vec3 c=mix(vec3(.001,.004,.002),vCol*(.6+k2*1.6),rim);
+      gl_FragColor=vec4(c,a*.92); if(a<.01) discard; }`;
 
   function system(max, frag, blending) {
     const list = [];
@@ -68,7 +77,7 @@ function start(g) {
       }
     };
   }
-  const flames = system(1400, flameFrag, g.AdditiveBlending), smoke = system(700, smokeFrag, 1);
+  const dark = system(900, darkFrag, 1), flames = system(1400, flameFrag, g.AdditiveBlending), smoke = system(700, smokeFrag, 1);
 
   /* ---------- points on the dragon's own skin, so effects sit on the body ---------- */
   const samples = new Map();
@@ -109,11 +118,21 @@ function start(g) {
 
   /* ---------- glow of the bone dragon ---------- */
   const glowSaved = new Map();
+  let boneModel = null;
   function glow(M, k) {
     for (const x of M.mats) {
       const m = x.m; if (!m.emissive) continue;
-      if (!glowSaved.has(m)) glowSaved.set(m, { c: m.emissive.clone(), i: m.emissiveIntensity });
+      if (!glowSaved.has(m)) glowSaved.set(m, { c: m.emissive.clone(), i: m.emissiveIntensity, green: M === boneModel });
       const o = glowSaved.get(m), isGlow = m.name === 'Glow';
+      if (o.green) {
+        /* green eyes and core at rest; while breathing the bones turn black and the edges burn green */
+        if (isGlow) { m.emissive.setRGB(.03, 1, .16); m.emissiveIntensity = o.i * (1 + k * 4); continue; }
+        if (k <= .001) { m.emissive.copy(o.c); m.emissiveIntensity = o.i; continue; }
+        m.color.multiplyScalar(1 - .92 * Math.min(k, 1));
+        const s = m.name === 'Membrane_Torn' ? .05 : m.name === 'Bone' ? .006 : .003;
+        m.emissive.setRGB(.02, 1, .2); m.emissiveIntensity = s * k;
+        continue;
+      }
       if (k <= .001) { m.emissive.copy(o.c); m.emissiveIntensity = o.i; continue; }
       if (isGlow) { m.emissive.copy(o.c); m.emissiveIntensity = o.i * (1 + k * 6); }
       else {
@@ -124,23 +143,27 @@ function start(g) {
   }
 
   /* ---------- breath ---------- */
-  const FIRE = [1, .2, .015], FIRE2 = [1, .42, .04];
+  const FIRE = [1, .2, .015], FIRE2 = [1, .42, .04];            /* the fire dragon's body */
+  const GREEN = [.004, .2, .045], PHOS = [.02, .45, .12];          /* the bone dragon's black fire */
+  let throat; g.scene.traverse(o => { if (o.isPointLight && o.color.getHex() === 0xff7a20) throat = o; });
   let fuel = 1, tired = false, roarT = 0, fireT = 0, netT = 0, hitT = new Map();
   function breathe(from, dir, speed, dt, own) {
     const n = Math.round((mobile() ? 130 : 220) * dt * (own ? 1 : .6) + Math.random());
     for (let i = 0; i < n; i++) {
       const spread = V(rnd(), rnd(), rnd()).multiplyScalar(13), v = dir.clone().multiplyScalar(68 + speed + Math.random() * 22).add(spread);
       /* spread along the frame's travel, so the stream has no gaps */
-      flames.add(from.clone().addScaledVector(v, -Math.random() * dt), v, 1.5 + Math.random(), .45 + Math.random() * .3, Math.random() < .35 ? FIRE2 : FIRE, { grow: 4.5, drag: 1.5, up: 7 });
+      dark.add(from.clone().addScaledVector(v, -Math.random() * dt), v, 1.5 + Math.random(), .45 + Math.random() * .3, Math.random() < .35 ? PHOS : GREEN, { grow: 4.5, drag: 1.5, up: 7 });
+      if (Math.random() < .16) flames.add(from.clone().addScaledVector(v, -Math.random() * dt), v.clone().add(V(rnd(), rnd(), rnd()).multiplyScalar(9)), 1 + Math.random(), .35 + Math.random() * .25, GREEN, { grow: 3.5, drag: 1.5, up: 6 });
     }
-    if (Math.random() < dt * 14) smoke.add(from.clone().addScaledVector(dir, 26 + Math.random() * 14), dir.clone().multiplyScalar(14).add(V(rnd() * 8, 4, rnd() * 8)), 3, 1.3, [.09, .07, .06], { grow: 3, a: .45, up: 4 });
-    if (Math.random() < dt * 30) flames.add(from.clone(), dir.clone().multiplyScalar(45 + speed).add(V(rnd(), rnd(), rnd()).multiplyScalar(34)), .22, .9, FIRE2, { grow: 0, drag: 1, up: -12 });
+    if (Math.random() < dt * 14) smoke.add(from.clone().addScaledVector(dir, 26 + Math.random() * 14), dir.clone().multiplyScalar(14).add(V(rnd() * 8, 4, rnd() * 8)), 3, 1.3, [.006, .014, .009], { grow: 3, a: .7, up: 4 });
+    if (Math.random() < dt * 30) flames.add(from.clone(), dir.clone().multiplyScalar(45 + speed).add(V(rnd(), rnd(), rnd()).multiplyScalar(34)), .22, .9, PHOS, { grow: 0, drag: 1, up: -12 });
     /* flames where the stream meets the ground */
     const q = from.clone();
     for (let d = 6; d < 48; d += 6) {
       q.copy(from).addScaledVector(dir, d);
       if (q.y <= Math.max(g.ground(q.x, q.z), 0) + .8) {
-        if (Math.random() < dt * 30) flames.add(V(q.x + rnd() * 6, Math.max(g.ground(q.x, q.z), 0) + .8, q.z + rnd() * 6), V(rnd() * 2, 4 + Math.random() * 4, rnd() * 2), 2.2 + Math.random() * 2, .7, FIRE, { grow: .8, drag: .5, up: 3 });
+        if (Math.random() < dt * 30) flames.add(V(q.x + rnd() * 6, Math.max(g.ground(q.x, q.z), 0) + .8, q.z + rnd() * 6), V(rnd() * 2, 4 + Math.random() * 4, rnd() * 2), 2.2 + Math.random() * 2, .7, GREEN, { grow: .8, drag: .5, up: 3 });
+        if (Math.random() < dt * 22) dark.add(V(q.x + rnd() * 6, Math.max(g.ground(q.x, q.z), 0) + 1, q.z + rnd() * 6), V(rnd() * 2, 3 + Math.random() * 3, rnd() * 2), 2.5 + Math.random() * 2, .8, PHOS, { grow: .8, drag: .5, up: 2 });
         break;
       }
     }
@@ -179,6 +202,7 @@ function start(g) {
           }
         }
       } else fireT = 0;
+      boneModel = M;
       glow(M, on ? .75 + Math.sin(T * 23) * .12 + Math.sin(T * 7) * .13 : Math.max(0, linger -= dt));
       if (on) linger = .7;
       const bar = document.getElementById('ch'); if (bar) bar.style.width = fuel * 100 + '%';
@@ -237,7 +261,8 @@ function start(g) {
       const dir = V(0, 0, -1).applyQuaternion(r.root.quaternion).normalize();
       breathe(r.root.position.clone().addScaledVector(dir, 6).add(V(0, 1.5, 0)), dir, 20, dt, false);
     }
-    flames.update(dt); smoke.update(dt);
+    dark.update(dt); flames.update(dt); smoke.update(dt);
+    if (throat) throat.color.setHex(isBone ? 0x0b5c28 : 0xff7a20);
   }
 }
 })();
