@@ -219,6 +219,7 @@ function start(g) {
     lingerAt(el, V(t.x, t.y + 8 * t.s, t.z), t.s, burning ? 3 : 7);
   }
   function around(el, p, radius) {
+    if (radius > 7) window.__farm?.blast(p, radius, el);
     for (const t of g.trees) if (Math.hypot(t.x - p.x, t.z - p.z) < radius && Math.abs(t.y + 9 - p.y) < radius + 10) hitTree(el, t);
     for (const G of g.giants) if (Math.hypot(G.x - p.x, G.z - p.z) < radius + G.r && p.y < G.top + radius) {
       const d = Math.atan2(p.z - G.z, p.x - G.x);
@@ -267,6 +268,7 @@ function start(g) {
     if ((el === 'fire' || el === 'orb' || el === 'black') && Math.random() < dt * 14) smoke.add(from.clone().addScaledVector(dir, 26 + Math.random() * 14), dir.clone().multiplyScalar(14).add(V(rnd() * 8, 4, rnd() * 8)), 3, 1.3, el === 'black' ? [.006, .014, .009] : [.09, .07, .06], { grow: 3, a: el === 'black' ? .7 : .45, up: 4 });
     if ((el === 'fire' || el === 'orb' || el === 'black') && Math.random() < dt * 30) flames.add(from.clone(), dir.clone().multiplyScalar(45 + speed).add(V(rnd(), rnd(), rnd()).multiplyScalar(34)), .22, .9, el === 'black' ? PHOS : el === 'orb' ? GOLD : FIRE2, { grow: 0, drag: 1, up: -12 });
     touch(el, from, dir, dt, who);
+    if (own) window.__farm?.stream(from, dir, el, dt);
   }
 
   /* ---------- the sound of a breath: one continuous voice built from layers ---------- */
@@ -361,7 +363,7 @@ function start(g) {
   }
 
   const remoteUntil = new Map();
-  window.__fx = { tick, remoteBreath(id) { remoteUntil.set(id, performance.now() + 420); }, impact(b) { around(elementOfShot(b), b.p.clone(), 5 + b.power * 16); } };
+  window.__fx = { linger: lingerAt, tick, remoteBreath(id) { remoteUntil.set(id, performance.now() + 420); }, impact(b) { around(elementOfShot(b), b.p.clone(), 5 + b.power * 16); } };
 
   let e = 0, linger = 0, last = null, T = 0;
   function tick(dt) {
@@ -479,7 +481,7 @@ function start(g) {
       const key = (g.ur[r.dragonIdx] || g.ur[0]).key;
       breathe(ELEMENT[key] || 'fire', r.root.position.clone().addScaledVector(dir, 6).add(V(0, 1.5, 0)), dir, 20, dt, false, id);
     }
-    world(dt); dark.update(dt); flames.update(dt); smoke.update(dt);
+    world(dt); window.__farm?.tick(dt); dark.update(dt); flames.update(dt); smoke.update(dt);
     if (throat) {
       throat.color.setHex(on ? { fire: 0xff7a20, orb: 0xffc040, bolt: 0x8a40ff, ice: 0x60b0ff, venom: 0x55cc22, black: 0x0b5c28 }[el] : isBone ? 0x0b5c28 : 0xff7a20);
       if (on) { throat.position.copy(g.mouth()); throat.intensity = 320 + Math.random() * 130; }
