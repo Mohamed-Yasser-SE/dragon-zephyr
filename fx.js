@@ -146,7 +146,7 @@ function start(g) {
   const FIRE = [1, .2, .015], FIRE2 = [1, .42, .04];            /* the fire dragon's body */
   const GREEN = [.004, .2, .045], PHOS = [.02, .45, .12];          /* the bone dragon's black fire */
   let throat; g.scene.traverse(o => { if (o.isPointLight && o.color.getHex() === 0xff7a20) throat = o; });
-  let fuel = 1, tired = false, roarT = 0, fireT = 0, netT = 0, hitT = new Map();
+  let fuel = 1, tired = false, netT = 0, hitT = new Map();
   const col = c => new g.Color(c[0], c[1], c[2]);
   const ELEMENT = { fire: 'fire', eastern: 'orb', shadow: 'bolt', ice: 'ice', venom: 'venom', bone: 'black' };
   const GOLD = [.9, .5, .05], TEAL = [.02, .55, .4], PURPLE = [.18, .03, .8], VIOLET = [.45, .14, 1];
@@ -269,6 +269,84 @@ function start(g) {
     touch(el, from, dir, dt, who);
   }
 
+  /* ---------- the sound of a breath: one continuous voice built from layers ---------- */
+  let voice = null, white = null;
+  function startVoice(el) {
+    const A = g.audio(); if (!A) return null;
+    const c = A.ctx, t = c.currentTime, nodes = [];
+    if (!white || white.sampleRate !== c.sampleRate) {
+      white = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+      const d = white.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const main = c.createGain(); main.gain.setValueAtTime(1e-4, t); main.gain.exponentialRampToValueAtTime(.6, t + .12);
+    main.connect(A.out); const wet = c.createGain(); wet.gain.value = .25; main.connect(wet).connect(A.verb);
+    const filter = (type, freq, q = .7) => { const x = c.createBiquadFilter(); x.type = type; x.frequency.value = freq; x.Q.value = q; return x; };
+    /* a looping layer: source -> filters -> volume. flutter makes it churn like real gas */
+    function layer(buffer, vol, { rate = 1, fx = [], flutter = 0, speed = 11 } = {}) {
+      if (!buffer) return;
+      const src = c.createBufferSource(), gain = c.createGain();
+      src.buffer = buffer; src.loop = true; src.playbackRate.value = rate;
+      src.loopStart = Math.min(.1, buffer.duration * .1); src.loopEnd = buffer.duration - Math.min(.15, buffer.duration * .1);
+      gain.gain.value = vol;
+      let n = src; for (const x of fx) n = n.connect(x);
+      n.connect(gain).connect(main); src.start(t, Math.random() * buffer.duration * .5); nodes.push(src);
+      if (flutter) for (const [hz, amt] of [[speed, .6], [speed * 2.37, .4]]) {
+        const o = c.createOscillator(), depth = c.createGain(); o.frequency.value = hz * (.85 + Math.random() * .3); depth.gain.value = vol * flutter * amt;
+        o.connect(depth).connect(gain.gain); o.start(t); nodes.push(o);
+      }
+    }
+    function drone(freq, vol, cut) {
+      const o = c.createOscillator(), gain = c.createGain(); o.type = 'sawtooth'; o.frequency.value = freq; gain.gain.value = vol;
+      o.connect(filter('lowpass', cut)).connect(gain).connect(main); o.start(t); nodes.push(o);
+    }
+    const B = A.buf, N = A.noise;
+    if (el === 'fire' || el === 'orb') {
+      const k = el === 'orb' ? 1.35 : 1;
+      layer(N, 1.1, { rate: .8 * k, fx: [filter('lowpass', 520 * k)], flutter: .55 });           /* roar of the jet */
+      layer(white, .2, { fx: [filter('bandpass', 1300 * k, .6)], flutter: .7, speed: 17 });      /* rushing air */
+      layer(B.fire, 1, { rate: .9 * k }); layer(B.crackle, .8, { rate: .95 * k });
+    } else if (el === 'black') {
+      layer(N, 1.3, { rate: .5, fx: [filter('lowpass', 300)], flutter: .65, speed: 8 });
+      layer(white, .13, { fx: [filter('bandpass', 700, 2.5)], flutter: .9, speed: 5 });
+      layer(B.fire, .9, { rate: .6 }); layer(B.crackle, .45, { rate: .55 });
+      drone(46, .16, 170); drone(48.7, .13, 170);
+    } else if (el === 'bolt') {
+      layer(B.electric, 1.3, { rate: .95 }); layer(B.electric, .8, { rate: 1.63 });
+      layer(white, .22, { fx: [filter('highpass', 3200)], flutter: .95, speed: 31 });
+      layer(N, .5, { fx: [filter('lowpass', 260)], flutter: .7, speed: 23 });
+    } else if (el === 'ice') {
+      layer(white, .34, { fx: [filter('bandpass', 3800, .8)], flutter: .35, speed: 9 });         /* freezing jet */
+      layer(white, .12, { fx: [filter('highpass', 7500)], flutter: .5, speed: 19 });
+      layer(B.wind, 1.1, { rate: 1.45, fx: [filter('highpass', 500)] });
+      layer(N, .45, { fx: [filter('lowpass', 400)], flutter: .4 });
+    } else {
+      layer(white, .26, { fx: [filter('bandpass', 2400, 1.1)], flutter: .45, speed: 13 });       /* pressurised gas */
+      layer(B.hiss1, .9, { rate: .85 }); layer(B.spray, .7, { rate: .7 }); layer(B.bubbles, .8, { rate: .8 });
+      layer(N, .45, { fx: [filter('lowpass', 350)], flutter: .5, speed: 7 });
+    }
+    /* the ignition */
+    g.play('whoosh', { v: 1, r: el === 'black' ? .5 : el === 'ice' ? 1.2 : .75 });
+    if (el === 'fire' || el === 'orb' || el === 'black') g.play('boom2', { v: .7, r: el === 'black' ? .45 : .7, lp: 500 });
+    if (el === 'bolt') g.play('thunder', { off: .55, v: 1, r: 1.3 });
+    return {
+      el, extra: 0,
+      tick(dt) {                                   /* small random events on top of the loops */
+        this.extra -= dt; if (this.extra > 0) return;
+        const r = Math.random();
+        if (el === 'ice') { this.extra = .12 + r * .25; g.play(['ice1', 'ice2', 'ice3', 'ice4', 'glass'][(Math.random() * 5) | 0], { v: .25 + r * .3, r: .9 + Math.random() * .7 }); }
+        else if (el === 'bolt') { this.extra = .08 + r * .22; g.play('electric', { off: Math.random() * 3, dur: .06 + r * .1, v: 1.4, r: 1.4 + Math.random() }); }
+        else if (el === 'venom') { this.extra = .3 + r * .4; g.play('bubbles', { dur: .35, v: .5, r: .7 + r }); }
+        else { this.extra = .25 + r * .5; g.play('crackle', { off: Math.random() * 2.5, dur: .2, v: .6 + r * .6, r: (el === 'black' ? .5 : .8) + Math.random() * .5 }); }
+      },
+      stop() {
+        const now = c.currentTime;
+        main.gain.cancelScheduledValues(now); main.gain.setValueAtTime(Math.max(main.gain.value, 1e-4), now); main.gain.exponentialRampToValueAtTime(1e-4, now + .4);
+        for (const n of nodes) n.stop(now + .45);
+        setTimeout(() => { main.disconnect(); wet.disconnect(); }, 700);
+      }
+    };
+  }
+
   function world(dt) {
     for (let i = lingering.length - 1; i >= 0; i--) {
       const l = lingering[i]; l.t += dt; if (l.t > l.life) { lingering.splice(i, 1); continue; }
@@ -306,14 +384,6 @@ function start(g) {
       breathe(el, from, dir, S.speed, dt, true, 'me');
       g.VOICE.atk = true; g.VOICE.at = M.atkH.peak;            /* mouth wide open */
       S.shake = Math.max(S.shake, .12);
-      fireT -= dt; if (fireT <= 0) {
-        fireT = .55;
-        if (el === 'ice') { g.play('spray', { v: 1.1, dur: .8, r: 1.3 }); g.play('glass', { v: .5, r: 1.2 }); }
-        else if (el === 'venom') g.play('spray', { v: 1.4, dur: .8, r: .8 });
-        else if (el === 'bolt') { g.play('electric', { v: 1.3, dur: .7, r: 1 }); g.play('fire', { off: .5, v: .6, dur: .8, r: 1.2 }); }
-        else { g.play('fire', { off: .5, v: 1.3, dur: .8, r: el === 'orb' ? 1.15 : .85 }); g.play('crackle', { v: .8, dur: .8, r: .85 }); }
-      }
-      roarT -= dt; if (roarT <= 0) { roarT = 3; g.play('boom2', { v: .4, r: .5, lp: 600 }); }
       if (mp && mp.playing && !mp.ended) {
         netT -= dt; if (netT <= 0) { netT = .2; mp.onLocalFire && mp.onLocalFire(from, dir, 0, 'breath', g.HOT, g.RED, 1); }
         /* one quarter of health for every 0.6 s an enemy stays in the stream */
@@ -325,7 +395,9 @@ function start(g) {
           if (t >= .6) { hitT.set(id, 0); mp.hit && mp.hit(id); } else hitT.set(id, t);
         }
       }
-    } else fireT = 0;
+    }
+    if (voice && (!on || voice.el !== el)) { voice.stop(); voice = null; }
+    if (on) { if (!voice) voice = startVoice(el); if (voice) voice.tick(dt); }
     if (isBone) {
       boneModel = M;
       const shining = on || charging;
@@ -336,7 +408,8 @@ function start(g) {
 
     /* effects on the body of the fire, ice and venom dragons while a shot is charging */
     const kind = /^(fire|ice|venom)$/.test(D.key) ? D.key : null;
-    if (kind && charging && S.charge > .12) { e = Math.min(S.charge / 1.6, 1); linger = 1; }
+    if (kind && on) { e = Math.min(1, e + dt * 2.5); linger = 1; }
+    else if (kind && charging && S.charge > .12) { e = Math.min(S.charge / 1.6, 1); linger = 1; }
     else linger = Math.max(0, linger - dt / (kind === 'ice' ? 1.3 : .45));
     const k = kind ? e * Math.min(1, linger) : 0;
 
@@ -381,6 +454,24 @@ function start(g) {
       ice.count = n; ice.instanceMatrix.needsUpdate = true;
     } else ice.count = 0;
 
+    /* the storm and eastern dragons light up along the body while breathing, as they do while charging */
+    if (on && (el === 'bolt' || el === 'orb')) {
+      M.root.updateMatrixWorld(true);
+      const pts2 = skinSamples(M), any = () => pts2[(Math.random() * pts2.length) | 0];
+      if (el === 'bolt') {
+        for (let i = 0; i < (mobile() ? 3 : 6); i++) {
+          if (Math.random() > dt * 22) continue;
+          surface(any()); const a = P.clone(); surface(any()); g.bolt(a, a.clone().lerp(P, .5).add(V(rnd() * 3, rnd() * 3, rnd() * 3)), .05, .09, col(VIOLET), 1, .35);
+        }
+      }
+      const n = Math.round((mobile() ? 50 : 90) * dt + Math.random());
+      for (let i = 0; i < n; i++) {
+        surface(any());
+        flames.add(P.addScaledVector(N, .2), V(rnd() * 2, 1 + Math.random() * 2, rnd() * 2).addScaledVector(V(-Math.sin(S.yaw), 0, -Math.cos(S.yaw)), S.speed * .85),
+          .35 + Math.random() * .5, .25 + Math.random() * .2, el === 'bolt' ? pick(PURPLE, VIOLET) : pick(GOLD, TEAL), { grow: .4, up: 3 });
+      }
+    }
+
     /* other players' breath */
     if (mp && mp.remotes) for (const [id, r] of mp.remotes) {
       if ((remoteUntil.get(id) || 0) < performance.now() || !r.root) continue;
@@ -389,7 +480,10 @@ function start(g) {
       breathe(ELEMENT[key] || 'fire', r.root.position.clone().addScaledVector(dir, 6).add(V(0, 1.5, 0)), dir, 20, dt, false, id);
     }
     world(dt); dark.update(dt); flames.update(dt); smoke.update(dt);
-    if (throat) throat.color.setHex(isBone ? 0x0b5c28 : 0xff7a20);
+    if (throat) {
+      throat.color.setHex(on ? { fire: 0xff7a20, orb: 0xffc040, bolt: 0x8a40ff, ice: 0x60b0ff, venom: 0x55cc22, black: 0x0b5c28 }[el] : isBone ? 0x0b5c28 : 0xff7a20);
+      if (on) { throat.position.copy(g.mouth()); throat.intensity = 320 + Math.random() * 130; }
+    }
   }
 }
 })();
