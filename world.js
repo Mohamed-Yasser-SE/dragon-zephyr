@@ -143,6 +143,9 @@ function start(g) {
     #act{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:6;display:none;font:700 16px 'DZ Cairo',system-ui,sans-serif;color:#fff;
       background:linear-gradient(#ffa13a,#b8430f);border:1px solid #ffe0a8;border-radius:30px;padding:8px 22px;box-shadow:0 6px 18px #0009;white-space:nowrap;direction:rtl;cursor:pointer}
     .mob #act{bottom:auto;top:92px;font-size:13px;padding:6px 16px}
+    #crew{position:fixed;left:50%;bottom:136px;transform:translateX(-50%);z-index:6;display:none;font:700 15px 'DZ Cairo',system-ui,sans-serif;color:#fff;
+      background:#3a2a66ee;border:1px solid #c9a8ff;border-radius:30px;padding:8px 20px;box-shadow:0 6px 18px #0009;white-space:nowrap;direction:rtl;cursor:pointer}
+    .mob #crew{bottom:auto;top:132px;font-size:12px;padding:6px 14px}
     #hurt,#fade{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0}
     #fade{background:#000;z-index:60;display:flex;align-items:center;justify-content:center;color:#ffd9a0;font:900 28px 'DZ Cairo',system-ui,sans-serif;direction:rtl;text-align:center;transition:opacity .8s}
     #foe{position:fixed;transform:translate(-50%,-100%);z-index:2;pointer-events:none;display:none;width:110px;text-align:center;color:#fff;font:700 12px system-ui,sans-serif;text-shadow:0 1px 3px #000}
@@ -250,7 +253,7 @@ function start(g) {
   const mouthOf = d => { d.root.updateMatrixWorld(true); return d.head.getWorldPosition(V()).addScaledVector(V(-Math.sin(d.yaw), 0, -Math.cos(d.yaw)), 2 * d.def.size); };
 
   function damage(d, amount) {
-    if (d.state === 'dead') return;
+    if (d.state === 'dead' || d.crew) return;
     d.hpLeft = Math.max(0, d.hpLeft - amount); d.seen = 4;
     if (!inside(S.p)) d.angry = 45;
     if (d.state === 'ground' && d.angry) { d.t = 0; d.cool = Math.min(d.cool, 1); }
@@ -316,7 +319,8 @@ function start(g) {
     if (d.angry > 0) { d.angry -= dt; if (dist > 450 || dead || inside(S.p)) d.angry = 0; }
     const flyHeight = floorAt(p.x, p.z) + UP;
     let tx = p.x, ty = p.y, tz = p.z, speed = 0, face = null, pitch = 0;
-    if (d.angry > 0) {
+    if (d.crew) ({ tx, ty, tz, speed, face } = crewMove(d, dt));
+    else if (d.angry > 0) {
       const toFly = S.mode === 'fly' || dist > 70 || S.p.y - flyHeight > 12;
       face = Math.atan2(-(S.p.x - p.x), -(S.p.z - p.z));
       if (toFly) {
@@ -391,8 +395,89 @@ function start(g) {
     d.root.rotation.z += (bank - d.root.rotation.z) * Math.min(1, dt * 3);
     clip(d, airborne ? 'Fly' : speed && len > 1 ? 'Walk' : 'Idle');
     /* wingbeat: hard when climbing or setting off, easier on the way down */
-    if (d.state !== 'sleep') d.mixer.timeScale = airborne ? clamp(1.15 + pitch * 1.4 + (speed > 50 ? .4 : 0), .75, 1.9) : 1;
+    if (d.state !== 'sleep') d.mixer.timeScale = airborne ? clamp(1.15 + pitch * 1.4 + (speed > 50 ? .4 : 0), .75, 1.9) : d.crew && speed > 6 ? clamp(speed / 9, 1, 2.6) : 1;
     animate(d, dt, dist);
+  }
+
+  /* ================= the call: a roar held for ten seconds brings them all ================= */
+  const NEED = 10;
+  let roared = 0, quiet = 0, crew = '', crewTime = 0, ready = false;
+  const gather = V();
+  const living = () => dragons.filter(d => d.crew && d.state !== 'dead');
+  function call() {
+    crew = 'ring'; crewTime = 0; ready = false; roared = 0;
+    /* inside the cave there is no room: they wait in a wider circle around it */
+    const home = inside(S.p);
+    gather.copy(home ? V(cave.x, cave.y, cave.z) : S.p);
+    const all = dragons.filter(d => d.state !== 'dead'), radius = home ? R + 16 : Math.max(26, all.length * 1.75);
+    /* each takes the place on the circle nearest to the side it comes from */
+    all.sort((a, b) => Math.atan2(a.root.position.z - gather.z, a.root.position.x - gather.x) - Math.atan2(b.root.position.z - gather.z, b.root.position.x - gather.x));
+    all.forEach((d, i) => {
+      const a = -Math.PI + (i + .5) / all.length * Math.PI * 2, p = d.root.position;
+      d.crew = true; d.angry = 0; d.breath = d.charge = 0; d.state = 'crew'; d.slot = i; d.mixer.timeScale = 1;
+      d.spot = V(gather.x + Math.cos(a) * radius, 0, gather.z + Math.sin(a) * radius);
+      /* those on the far side of the map start closer, so nobody keeps you waiting */
+      const far = Math.hypot(p.x - gather.x, p.z - gather.z);
+      if (far > 520) { p.x = gather.x + (p.x - gather.x) / far * 520; p.z = gather.z + (p.z - gather.z) / far * 520; p.y = floorAt(p.x, p.z) + 70; }
+    });
+    g.hc('🐉 التنانين سمعتك… جاية');
+    [0, 700, 1500].forEach((ms, i) => setTimeout(() => g.play('roar' + (i + 1), { v: .7, r: .75 + i * .15, echo: .8 }), 900 + ms));
+  }
+  function disband(text) {
+    for (const d of living()) { d.state = d.root.position.y > floorAt(d.root.position.x, d.root.position.z) + UP + 4 ? 'fly' : 'ground'; d.t = rand(6, 16); d.wait = 0; }
+    for (const d of dragons) d.crew = false;
+    crew = ''; if (text) g.hc(text);
+  }
+  function crewMove(d, dt) {
+    const p = d.root.position;
+    let x, y, z, face = null;
+    if (crew === 'follow') {
+      /* a wide arrowhead behind me */
+      const row = Math.floor(d.slot / 2) + 1, side = d.slot % 2 ? 1 : -1, back = 12 + row * 8, out = side * (7 + row * 5);
+      const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw);
+      x = S.p.x - fx * back - fz * out; z = S.p.z - fz * back + fx * out;
+      y = S.mode === 'fly' || S.mode === 'takeoff' ? Math.max(S.p.y + Math.sin(performance.now() / 900 + d.slot) * 3, floorAt(x, z) + 8) : floorAt(x, z) + UP;
+    } else {
+      x = d.spot.x; z = d.spot.z;
+      y = S.mode === 'fly' && !inside(S.p) ? gather.y + 2 : floorAt(x, z) + (g.ground(x, z) < 0 ? 7 : UP);
+    }
+    const flat = Math.hypot(x - p.x, z - p.z), far = Math.hypot(flat, y - p.y);
+    let speed = crew === 'follow' ? Math.min(far * 1.3, Math.abs(S.speed) + 60) : clamp(far * .55, 0, 120);
+    if (far < .8) speed = 0;
+    /* come in from above and only drop down near the place */
+    if (flat > 40) y = Math.max(y, floorAt(p.x, p.z) + 30);
+    if (flat < 3) face = crew === 'follow' ? S.yaw : Math.atan2(-(S.p.x - p.x), -(S.p.z - p.z));
+    return { tx: x, ty: y, tz: z, speed, face };
+  }
+
+  const crewBtn = el('crew', '', 'button');
+  const crewPress = () => {
+    if (crew === 'ring' && ready) { crew = 'follow'; g.hc('امشوا ورايا 🐉'); g.play('roar2', { v: 1, r: .8, echo: .7 }); }
+    else if (crew === 'follow') disband('رجعوا لحياتهم');
+  };
+  crewBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); crewPress(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyB' && !e.repeat) crewPress(); });
+  function crewStep(dt) {
+    let label = '';
+    if (g.getRoar() && !dead) { S.shake = Math.max(S.shake, .22); quiet = 0; if (!crew) roared += dt; }
+    else if ((quiet += dt) > .5) roared = 0;
+    if (!crew && roared >= NEED) call();
+    if (!crew && roared > 1) label = `📣 بتنادي التنانين… ${Math.floor(roared)} / ${NEED}`;
+    if (crew) {
+      crewTime += dt;
+      if (dead) disband();
+      else if (crew === 'ring') {
+        const here = living().filter(d => Math.hypot(d.root.position.x - d.spot.x, d.root.position.z - d.spot.z) < 4).length, all = living().length;
+        if (!ready && (here >= all || crewTime > 25)) { ready = true; g.hc('كلهم واقفين حواليك'); }
+        label = ready ? '🐉 امشوا ورايا' : `🐉 جايين… ${here} / ${all}`;
+        if (Math.hypot(S.p.x - gather.x, S.p.z - gather.z) > 260) disband('مشيت بعيد ورجعوا لحياتهم');
+      } else label = '✋ خليهم يروحوا';
+    }
+    const usable = crew === 'follow' || (crew === 'ring' && ready);
+    if (label && usable && !mobile) label += ' (B)';
+    crewBtn.style.display = label ? 'block' : 'none';
+    crewBtn.style.pointerEvents = usable ? 'auto' : 'none';
+    if (crewBtn.textContent !== label) crewBtn.textContent = label;
   }
 
   /* my breath on them */
@@ -403,6 +488,18 @@ function start(g) {
       if (c.addScaledVector(dir, -along).length() < 6 + along * .18) damage(d, 16 * dt * g.getD().power);
     }
   }
+
+  /* the roar has its own path: pushed hard, thickened in the low end, then held just under clipping */
+  let bus = null;
+  window.__roarBus = (ctx, out) => {
+    if (bus && bus.context === ctx) return bus;
+    bus = ctx.createGain(); bus.gain.value = 2.6;
+    const low = ctx.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 180; low.gain.value = 8;
+    const grit = ctx.createWaveShaper(); grit.curve = Float32Array.from({ length: 1024 }, (_, i) => Math.tanh((i / 511.5 - 1) * 1.8));
+    const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -4; limit.ratio.value = 18; limit.knee.value = 2; limit.attack.value = .003; limit.release.value = .2;
+    bus.connect(low).connect(grit).connect(limit).connect(out);
+    return bus;
+  };
 
   window.__world = {
     cave, dragons, hurt, stream, skyRate: 30, inside,
@@ -441,7 +538,7 @@ function start(g) {
   function show(on) {
     if (on === shown) return; shown = on;
     for (const e of [clockBox, hpRow, hurtBox]) e.style.display = on ? '' : 'none';
-    if (!on) { actBtn.style.display = foe.style.display = 'none'; for (const d of dragons) d.root.visible = false; for (const s of shots) g.scene.remove(s.mesh); shots.length = 0; }
+    if (!on) { if (crew) disband(); crewBtn.style.display = actBtn.style.display = foe.style.display = 'none'; for (const d of dragons) d.root.visible = false; for (const s of shots) g.scene.remove(s.mesh); shots.length = 0; }
   }
   function frame(now) {
     requestAnimationFrame(frame);
@@ -481,10 +578,11 @@ function start(g) {
     }
 
     tickNo++;
+    crewStep(dt);
     for (const d of dragons) think(d, dt);
     moveShots(dt);
     /* my shots go off when they reach a wild dragon */
-    for (const b of g.projectiles) for (const d of dragons) if (d.state !== 'dead' && centre(d).distanceTo(b.p) < 4.5 * d.def.size) b.life = 0;
+    for (const b of g.projectiles) for (const d of dragons) if (d.state !== 'dead' && !d.crew && centre(d).distanceTo(b.p) < 4.5 * d.def.size) b.life = 0;
 
     /* the health bar of the dragon being fought */
     let shownFoe = false;

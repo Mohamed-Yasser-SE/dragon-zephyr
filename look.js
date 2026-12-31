@@ -94,7 +94,7 @@ function start(g) {
     const trees = g.trees.filter(t => beside(t.x, t.z) < 6 * t.s);
     const balls = [];
     for (const a of window.__farm?.herd || []) if (!a.dead && a.root.visible) balls.push([a.root.position.x, a.root.position.y + 1.5, a.root.position.z, 2.6]);
-    for (const w of window.__world?.dragons || []) if (w.state !== 'dead' && w.root.visible) balls.push([w.root.position.x, w.root.position.y + 1.5, w.root.position.z, 4 * w.def.size]);
+    for (const w of window.__world?.dragons || []) if (w.state !== 'dead' && !w.crew && w.root.visible) balls.push([w.root.position.x, w.root.position.y + 1.5, w.root.position.z, 4 * w.def.size]);
     if (mp?.active) for (const r of mp.remotes.values()) if (r.root) balls.push([r.root.position.x, r.root.position.y, r.root.position.z, 8]);
     let hit = false;
     p.addScaledVector(d, skip);
