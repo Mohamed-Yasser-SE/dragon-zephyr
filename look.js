@@ -9,7 +9,7 @@ const wait = setInterval(() => { const g = window.__g; if (g && g.root) { clearI
 function start(g) {
   const Q = g.root.quaternion.constructor;
   let ry = 0, rp = 0;                       /* where I look, measured from the body */
-  let hy = 0, hp = 0, lead = 0, lastMode = '';
+  let hy = 0, hp = 0, lastMode = '', returning = false;
   let saved = [], chains = new WeakMap();
 
   const bodyPitch = () => g.S.mode === 'fly' ? g.S.pitch : 0;
@@ -29,6 +29,10 @@ function start(g) {
     const S = g.S, mode = S.mode;
     if (mode !== lastMode) { lastMode = mode; rp = 0; if (mode === 'climb') ry = 0; }
     const k = 1 - Math.exp(-dt * 12);
+    if (returning) {                                   /* the finger is off: glide back to straight ahead */
+      const back = Math.exp(-dt * 7); ry *= back; rp *= back;
+      if (Math.abs(ry) + Math.abs(rp) < .002) { ry = rp = 0; returning = false; }
+    }
     hy += (clamp(ry + turn * .3, -1.2, 1.2) - hy) * k;
     hp += (clamp(mode === 'climb' ? 0 : rp, -.65, .85) - hp) * k;
     /* in flight, pushing up climbs and pulling down dives */
@@ -118,7 +122,7 @@ function start(g) {
   addEventListener('pointerdown', e => {
     if (!g.mobile() || e.target !== canvas || finger !== null || document.getElementById('home')) return;
     e.stopImmediatePropagation(); e.preventDefault();
-    finger = e.pointerId; x = e.clientX; y = e.clientY;
+    finger = e.pointerId; returning = false; x = e.clientX; y = e.clientY;
     try { canvas.setPointerCapture(finger); } catch {}
   }, true);
   addEventListener('pointermove', e => {
@@ -126,6 +130,6 @@ function start(g) {
     e.stopImmediatePropagation();
     move((e.clientX - x) * 2, (e.clientY - y) * 2); x = e.clientX; y = e.clientY;
   }, true);
-  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => { if (e.pointerId === finger) finger = null; }, true);
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => { if (e.pointerId === finger) { finger = null; returning = true; } }, true);
 }
 })();
