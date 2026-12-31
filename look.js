@@ -1,57 +1,39 @@
-/* Last Dragon — the head leads, the body follows
- * A small movement turns only the head; push further and the body turns after it.
+/* Last Dragon — free aim: the mouse or a finger turns the head and the view; the aim stays in the middle.
+ * The stick and the keys alone decide where the dragon walks or flies.
  * © 2026 Mohamed Yasser Ali */
 (() => {
 'use strict';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const past = (v, dead) => Math.sign(v) * Math.max(0, Math.abs(v) - dead);       /* what is left beyond the free zone */
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const wait = setInterval(() => { const g = window.__g; if (g && g.root) { clearInterval(wait); start(g); } }, 100);
 
 function start(g) {
-  const Q = g.root.quaternion.constructor, X = g.Vec3(1, 0, 0), Y = g.Vec3(0, 1, 0);
-  let aiming = false, aimYaw = 0, aimPitch = 0, hy = 0, hp = 0, lastMode = '';
+  const Q = g.root.quaternion.constructor;
+  let ry = 0, rp = 0;                       /* where I look, measured from the body */
+  let hy = 0, hp = 0, lead = 0, lastMode = '';
   let saved = [], chains = new WeakMap();
 
-  /* mouse or finger: move the point the dragon is looking at */
+  const bodyPitch = () => g.S.mode === 'fly' ? g.S.pitch : 0;
+  const viewPitch = () => clamp(bodyPitch() + rp, -1.45, 1.2);
+  const viewYaw = () => g.S.yaw + ry;
+  const viewDir = () => { const y = viewYaw(), p = viewPitch(); return g.Vec3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); };
+
+  /* mouse or finger */
   function move(dx, dy) {
-    const S = g.S, fly = S.mode === 'fly';
-    if (S.mode === 'climb' || S.mode === 'takeoff') return;
-    if (!aiming) { aiming = true; aimYaw = S.yaw + hy; aimPitch = (fly ? S.pitch : 0) + hp; }
-    aimYaw -= dx * (fly ? .0036 : .0030);                  /* flight answers a little faster */
-    aimPitch = clamp(aimPitch - dy * (fly ? .0032 : .0028), fly ? -1.65 : -.6, .9);
-    aimYaw = S.yaw + clamp(wrap(aimYaw - S.yaw), -1.5, 1.5);
+    const fly = g.S.mode === 'fly';
+    ry = clamp(ry - dx * .0030, -1.9, 1.9);
+    rp = clamp(rp - dy * .0028, fly ? -1.2 : -.6, fly ? 1.0 : 1.1);
   }
 
   /* called by the game every frame with the stick / keys; returns what the body should do */
   function input(dt, turn, pitch) {
-    const S = g.S, mode = S.mode, fly = mode === 'fly';
-    if (mode !== lastMode) { lastMode = mode; aimPitch = 0; }
-    if (mode === 'climb' || mode === 'takeoff') { aiming = false; ease(0, 0, dt, 8); return [turn, pitch]; }
-    const moving = !fly && Math.abs(S.speed) > 1;
-    if (Math.abs(turn) > 0 || (fly && Math.abs(pitch) > 0)) aiming = false;     /* stick and keys take over */
-
-    if (aiming) {
-      const rel = wrap(aimYaw - S.yaw);
-      ease(clamp(rel, -1.15, 1.15), clamp(aimPitch - (fly ? S.pitch : 0), -.65, .85), dt, fly ? 14 : 11);
-      const dead = fly ? .15 : moving ? .04 : .55;
-      turn = clamp(past(rel, dead) * (fly ? 3.6 : 2.6), -1, 1);
-      if (fly) {
-        const want = past(aimPitch, .12);                   /* the pitch the body should settle at */
-        pitch = -want / (want < 0 ? 1.55 : .75);
-        pitch = clamp(pitch, -1, 1);
-      }
-      return [turn, pitch];
-    }
-
-    const max = fly ? .6 : .95, dead = fly ? .16 : moving ? .08 : .45;
-    ease(turn * max, fly ? -pitch * (pitch > 0 ? .55 : .5) : 0, dt, fly ? 7 : 4.5);
-    const body = clamp(past(hy, dead) / (max - dead), -1, 1);
-    /* pitching in flight: the head goes first, the body joins once it has moved far enough */
-    const lead = Math.abs(pitch) ? clamp((Math.abs(hp) - .1) / .2, 0, 1) : 0;
-    return [body, fly ? pitch * lead : pitch];
+    const S = g.S, mode = S.mode;
+    if (mode !== lastMode) { lastMode = mode; rp = 0; if (mode === 'climb') ry = 0; }
+    const k = 1 - Math.exp(-dt * 12);
+    hy += (clamp(ry + turn * .3, -1.2, 1.2) - hy) * k;
+    hp += (clamp(mode === 'climb' ? 0 : rp, -.65, .85) - hp) * k;
+    /* in flight, pushing up climbs and pulling down dives */
+    return [turn, mode === 'fly' ? -pitch : pitch];
   }
-  function ease(y, p, dt, rate) { const k = 1 - Math.exp(-dt * rate); hy += (y - hy) * k; hp += (p - hp) * k; }
 
   /* ---------- bend the neck and head ---------- */
   function chain(model) {
@@ -79,17 +61,55 @@ function start(g) {
       bone.updateMatrixWorld(true);
     }
   }
+  /* which way the head itself faces */
+  const headDir = () => g.Vec3(0, 0, -1).applyAxisAngle(g.Vec3(1, 0, 0), hp).applyAxisAngle(g.Vec3(0, 1, 0), hy).applyQuaternion(g.root.quaternion);
 
-  /* where the head points: shots, breath and the aim mark all use this */
-  function dir(lift) {
-    return g.Vec3(0, lift, -1).normalize().applyAxisAngle(X, hp).applyAxisAngle(Y, hy).applyQuaternion(g.root.quaternion);
+  /* ---------- the camera: behind the dragon along the line of sight ---------- */
+  const pivot = g.Vec3(0, 0, 0);
+  let fresh = true;
+  function camera(cam, target, kind) {
+    const S = g.S, dir = viewDir();
+    if (kind === 0 || kind === 1 || kind === 4) {
+      const tight = window.__world?.inside(S.p) ? .72 : 1;
+      const far = ([25, 15, 0, 0, 48][kind] + (S.mode === 'fly' ? S.speed * .06 : 0)) * tight;
+      pivot.set(S.p.x, S.p.y + [6.5, 4.8, 0, 0, 10][kind], S.p.z);
+      cam.position.copy(pivot).addScaledVector(dir, -far);
+      cam.position.y = Math.max(cam.position.y, Math.max(g.ground(cam.position.x, cam.position.z), 0) + 2);
+      if (S.shake > 0) { cam.position.x += (Math.random() - .5) * S.shake * 2; cam.position.y += (Math.random() - .5) * S.shake * 2; }
+    }
+    window.__world?.camera(cam);
+    if (kind !== 3) target.copy(cam.position).addScaledVector(dir, 100);       /* the middle of the screen is the aim */
+  }
+
+  /* what is under the middle of the screen */
+  function aimPoint() {
+    const S = g.S, cam = g.cam, d = viewDir(), p = cam.position.clone();
+    const skip = Math.max(0, (S.p.x - p.x) * d.x + (S.p.y - p.y) * d.y + (S.p.z - p.z) * d.z) + 6;
+    const reach = skip + (105 + S.speed) * 3, mp = window.__mp;
+    const beside = (x, z) => Math.abs((x - p.x) * d.z - (z - p.z) * d.x) / (Math.hypot(d.x, d.z) || 1);
+    const trees = g.trees.filter(t => beside(t.x, t.z) < 6 * t.s);
+    const balls = [];
+    for (const a of window.__farm?.herd || []) if (!a.dead && a.root.visible) balls.push([a.root.position.x, a.root.position.y + 1.5, a.root.position.z, 2.6]);
+    for (const w of window.__world?.dragons || []) if (w.state !== 'dead' && w.root.visible) balls.push([w.root.position.x, w.root.position.y + 1.5, w.root.position.z, 4 * w.def.size]);
+    if (mp?.active) for (const r of mp.remotes.values()) if (r.root) balls.push([r.root.position.x, r.root.position.y, r.root.position.z, 8]);
+    let hit = false;
+    p.addScaledVector(d, skip);
+    for (let t = skip; t < reach; t += 1.5) {
+      p.addScaledVector(d, 1.5);
+      if (balls.some(b => (p.x - b[0]) ** 2 + (p.y - b[1]) ** 2 + (p.z - b[2]) ** 2 < b[3] * b[3])) { hit = true; break; }
+      if (p.y < Math.max(g.ground(p.x, p.z), 0) ||
+          g.giants.some(G => p.y < G.y + 30 * G.s && Math.hypot(p.x - G.x, p.z - G.z) < G.r + 1) ||
+          trees.some(q => Math.abs(q.x - p.x) < 3 * q.s && Math.abs(q.z - p.z) < 3 * q.s && p.y > q.y && p.y < q.y + 15 * q.s)) break;
+    }
+    return { point: p, hit };
   }
 
   window.__look = {
-    input, move, restore, pose, dir,
-    release() { aiming = false; },
-    get yaw() { return hy; }, get pitch() { return hp; },
-    get lift() { return g.S.mode === 'fly' ? Math.sin(hp) * 5 : Math.sin(hp) * 9; }
+    input, move, restore, pose, camera, aimPoint, headDir,
+    /* shots and breath leave the mouth towards whatever is in the middle of the screen */
+    dir() { const from = g.mouth(); return aimPoint().point.sub(from).normalize(); },
+    release() { ry = 0; rp = 0; },
+    get yaw() { return ry; }, get pitch() { return rp; }
   };
 
   /* ---------- phone: drag a finger on the picture to look around ---------- */

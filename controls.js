@@ -26,33 +26,14 @@ function start(g) {
   /* ---------- the aiming mark: exactly where a shot fired now would go off ---------- */
   const mark = document.createElement('div'); mark.id = 'aim'; document.body.appendChild(mark);
   function aim() {
-    const S = g.S, mp = window.__mp;
-    if (!inGame() || overlayOpen() || mp?.dead || S.mode === 'climb') { mark.style.display = 'none'; return; }
-    g.root.updateMatrixWorld(true);
-    /* the same start, direction and reach the game gives the shot */
-    const lift = S.mode === 'fly' ? 0 : .03, p = g.mouth();
-    const dir = window.__look ? window.__look.dir(lift) : g.Vec3(0, lift, -1).applyQuaternion(g.root.quaternion).normalize();
-    const reach = (105 + S.speed) * 3, step = 1.5, flat = Math.hypot(dir.x, dir.z) || 1;
-    const beside = (x, z) => Math.abs((x - p.x) * dir.z - (z - p.z) * dir.x) / flat;
-    const trees = g.trees.filter(t => beside(t.x, t.z) < 6 * t.s && (t.x - p.x) * dir.x + (t.z - p.z) * dir.z > -6);
-    const beasts = (window.__farm?.herd || []).filter(a => !a.dead && a.root.visible && beside(a.x, a.z) < 3);
-    const enemies = mp?.active ? [...mp.remotes.values()].filter(r => r.root) : (window.__world?.dragons || []).filter(d => d.state !== 'dead');
-    let target = false;
-    for (let d = 0; d < reach; d += step) {
-      p.addScaledVector(dir, step);
-      if (beasts.some(a => Math.hypot(p.x - a.x, p.z - a.z) < 2.6 && Math.abs(p.y - a.root.position.y - 1.5) < 3) ||
-          enemies.some(r => r.root.position.distanceTo(p) < 9.5)) { target = true; break; }
-      if (p.y < Math.max(g.ground(p.x, p.z), 0) ||
-          g.giants.some(G => p.y < G.y + 30 * G.s && Math.hypot(p.x - G.x, p.z - G.z) < G.r + 1) ||
-          trees.some(t => Math.abs(t.x - p.x) < 4 * t.s && Math.abs(t.z - p.z) < 4 * t.s && p.y < t.y + 15 * t.s)) break;
-    }
-    p.project(g.cam);
-    /* aiming at open sky the far end is off the picture: mark a nearer point on the same line */
-    if (Math.abs(p.y) > .96) { p.copy(g.mouth()).addScaledVector(dir, 70).project(g.cam); p.y = Math.max(-.96, Math.min(.96, p.y)); }
-    if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) { mark.style.display = 'none'; return; }
+    const S = g.S, mp = window.__mp, L = window.__look;
+    if (!L || !inGame() || overlayOpen() || mp?.dead || S.mode === 'climb') { mark.style.display = 'none'; return; }
+    const { point, hit } = L.aimPoint();
+    point.project(g.cam);
+    if (point.z > 1) { mark.style.display = 'none'; return; }
     mark.style.display = 'block';
-    mark.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px,${(1 - p.y) / 2 * innerHeight}px)`;
-    mark.classList.toggle('on', target);
+    mark.style.transform = `translate(${(point.x + 1) / 2 * innerWidth}px,${(1 - point.y) / 2 * innerHeight}px)`;
+    mark.classList.toggle('on', hit);
   }
 
   /* ---------- leaving ---------- */

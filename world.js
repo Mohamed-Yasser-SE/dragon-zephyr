@@ -216,20 +216,32 @@ function start(g) {
   const dragons = [], shots = [];
   const orb = g.makeOrbGeo(); orb.computeBoundingSphere(); const orbR = orb.boundingSphere.radius || 1;
   const mine = g.getD();
-  g.ur.map((d, i) => [d, i]).filter(([d]) => d !== mine && d.m).sort(() => Math.random() - .5).slice(0, mobile ? 3 : 5).forEach(([def], n) => {
+  const kinds = g.ur.filter(d => d.m).sort(() => Math.random() - .5), COUNT = mobile ? 15 : 18;
+  Array.from({ length: COUNT }, (_, n) => kinds[n % kinds.length]).forEach((def, n) => {
     const model = cloneRig(def.m.root), root = new g.Group(), mats = [];
     model.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push({ m: o.material, c: o.material.color.clone() }); o.frustumCulled = false; o.castShadow = !mobile; o.visible = true; } });
     model.visible = true; root.add(model); root.rotation.order = 'YXZ'; g.scene.add(root);
     const mixer = new g.Mixer(model), act = {};
     for (const k of ['Idle', 'Walk', 'Fly']) act[k] = mixer.clipAction(def.m.act[k].getClip());
-    const a = n / (mobile ? 3 : 5) * 6.283 + 1, r = n === 0 ? 190 : rand(350, 800);
-    const home = V(cave.x + Math.cos(a) * r, 0, cave.z + Math.sin(a) * r); home.y = floorAt(home.x, home.z);
+    /* spread evenly over the whole map, a few close enough to see from the start */
+    const a = n * 2.39996 + 1, r = n === 0 ? 190 : 230 + Math.sqrt(n / COUNT) * 1500;
+    const home = V(clamp(cave.x + Math.cos(a) * r, -2200, 2200), 0, clamp(cave.z + Math.sin(a) * r, -2200, 2200)); home.y = floorAt(home.x, home.z);
     const d = { id: 'wild' + n, def, element: ELEMENT[def.key] || 'fire', root, model, mixer, act, mats, home, head: model.getObjectByName(def.m.head.name),
-      yaw: rand(0, 6.28), state: '', clip: '', t: 0, hpLeft: 100, angry: 0, cool: 2, breath: 0, charge: 0, wait: 0, goal: V(), sleeper: n === 0, seen: 0 };
-    if (n % 2) { d.state = 'ground'; d.t = rand(10, 30); root.position.set(home.x, home.y + UP, home.z); }
+      yaw: rand(0, 6.28), state: '', clip: '', t: 0, hpLeft: 100, angry: 0, cool: 2, breath: 0, charge: 0, wait: 0, goal: V(), sleeper: n === 0, seen: 0, radius: rand(70, 160), height: rand(40, 100), turnWay: n % 3 ? 1 : -1, skip: n % 3, lag: 0, near: true };
+    if (n % 3 === 2) { d.state = 'ground'; d.t = rand(10, 30); root.position.set(home.x, home.y + UP, home.z); }
     else { d.state = 'fly'; d.t = rand(15, 40); root.position.set(home.x, home.y + 60, home.z); }
     dragons.push(d);
   });
+  /* far dragons are animated less often; only close ones cast shadows */
+  let tickNo = 0;
+  function animate(d, dt, dist) {
+    d.lag += dt;
+    if (!d.root.visible) { d.lag = 0; return; }
+    const near = dist < 130;
+    if (near !== d.near) { d.near = near; d.model.traverse(o => { if (o.isMesh) o.castShadow = near && !mobile; }); }
+    if (dist > 300 && (tickNo + d.skip) % 3) return;
+    d.mixer.update(d.lag); d.lag = 0;
+  }
   function clip(d, name) {
     if (d.clip === name) return;
     const next = d.act[name].reset().play(); if (d.clip) d.act[d.clip].crossFadeTo(next, .4, false); d.clip = name;
@@ -288,7 +300,7 @@ function start(g) {
 
   function think(d, dt) {
     const p = d.root.position, dist = Math.hypot(p.x - S.p.x, p.z - S.p.z), night = clock >= 20 || clock < 5;
-    d.root.visible = dist < (mobile ? 420 : 750);
+    d.root.visible = dist < (mobile ? 520 : 950);
     d.seen -= dt;
     if (d.state === 'dead') {
       const floor = floorAt(p.x, p.z) + 1;
@@ -298,7 +310,7 @@ function start(g) {
         d.state = 'fly'; d.t = 30; d.hpLeft = 100; d.mixer.timeScale = 1; d.root.rotation.z = 0; p.set(d.home.x, d.home.y + 60, d.home.z);
         for (const x of d.mats) x.m.color.copy(x.c);
       }
-      if (d.root.visible) d.mixer.update(dt);
+      animate(d, dt, dist);
       return;
     }
     if (d.angry > 0) { d.angry -= dt; if (dist > 450 || dead || inside(S.p)) d.angry = 0; }
@@ -345,8 +357,8 @@ function start(g) {
         ty = flyHeight; d.mixer.timeScale = .3;
         if (!night && dist > 90) { d.state = 'fly'; d.t = 30; d.mixer.timeScale = 1; p.set(cave.x, cave.y + H + 30, cave.z); }
       } else if (d.state === 'fly') {
-        const a = performance.now() / 9000 + d.home.x;
-        tx = d.home.x + Math.cos(a) * 110; tz = d.home.z + Math.sin(a) * 110; ty = floorAt(tx, tz) + 55; speed = 28;
+        const t = performance.now() / 1000, a = t * d.turnWay * 30 / d.radius + d.home.x;
+        tx = d.home.x + Math.cos(a) * d.radius; tz = d.home.z + Math.sin(a) * d.radius; ty = floorAt(tx, tz) + d.height + Math.sin(t / 3 + d.home.z) * 12; speed = 32;
         if (d.t <= 0) {
           for (let i = 0; i < 40; i++) { d.goal.set(d.home.x + rand(-90, 90), 0, d.home.z + rand(-90, 90)); if (g.ground(d.goal.x, d.goal.z) > 1.5 && g.ground(d.goal.x, d.goal.z) < 80) break; }
           d.goal.y = floorAt(d.goal.x, d.goal.z) + UP; d.state = 'land';
@@ -372,10 +384,15 @@ function start(g) {
     }
     const floor = floorAt(p.x, p.z) + UP, airborne = p.y > floor + 3;
     if (!airborne) { p.y = floor; pitch = 0; } 
+    const before = d.yaw;
     if (face !== null) d.yaw += wrap(face - d.yaw) * Math.min(1, dt * 3);
-    d.root.rotation.y = d.yaw; d.root.rotation.x += (pitch - d.root.rotation.x) * Math.min(1, dt * 3); d.root.rotation.z *= 1 - Math.min(1, dt * 3);
+    d.root.rotation.y = d.yaw; d.root.rotation.x += (pitch - d.root.rotation.x) * Math.min(1, dt * 3); /* lean into the turns */
+    const bank = airborne && dt > 0 ? clamp(wrap(d.yaw - before) / dt * .9, -.7, .7) : 0;
+    d.root.rotation.z += (bank - d.root.rotation.z) * Math.min(1, dt * 3);
     clip(d, airborne ? 'Fly' : speed && len > 1 ? 'Walk' : 'Idle');
-    if (d.root.visible) d.mixer.update(dt);
+    /* wingbeat: hard when climbing or setting off, easier on the way down */
+    if (d.state !== 'sleep') d.mixer.timeScale = airborne ? clamp(1.15 + pitch * 1.4 + (speed > 50 ? .4 : 0), .75, 1.9) : 1;
+    animate(d, dt, dist);
   }
 
   /* my breath on them */
@@ -395,7 +412,7 @@ function start(g) {
       if (window.__mp?.active || !inside(S.p)) return;
       const c = cam.position, x = c.x - cave.x, z = c.z - cave.z, d = Math.hypot(x, z), max = R * .84;
       if (d > max && !doorway(c, .6)) { c.x = cave.x + x / d * max; c.z = cave.z + z / d * max; }
-      const top = roof(c.x, c.z); if (top > -1e8) c.y = Math.min(c.y, top - 3);
+      const top = roof(c.x, c.z); if (top > -1e8) c.y = Math.min(c.y, top - 3, cave.y + H * .5);
       c.y = Math.max(c.y, floorAt(c.x, c.z) + 3);
     }
   };
@@ -404,11 +421,16 @@ function start(g) {
   function walls() {
     const p = S.p, x = p.x - cave.x, z = p.z - cave.z, d = Math.hypot(x, z) || 1;
     if (d > R + 12 || p.y > cave.y + H + 6) { wasIn = false; return; }
+    /* leaving by the door: a climbing dragon is held under the arch until it is out */
+    if (wasIn && Math.abs(wrap(Math.atan2(z, x) - cave.door)) < .55) {
+      p.y = Math.min(p.y, cave.y + (S.mode === 'fly' ? H * .36 : H * .5)); wasIn = inside(p); return;
+    }
     if (doorway(p, .55)) { wasIn = inside(p); return; }
     const h = clamp((p.y - cave.y) / H, 0, .98), r = Math.sqrt(1 - h * h) * R;
     if (wasIn) {
       if (d > r - 4) { const k = Math.max(r - 4, 0) / d; p.x = cave.x + x * k; p.z = cave.z + z * k; S.speed *= .9; }
-      p.y = Math.min(p.y, cave.y + H - 7);
+      p.y = Math.min(p.y, cave.y + (S.mode === 'fly' ? H * .4 : H - 7));
+      if (S.mode === 'fly') S.vy = Math.min(S.vy, 0);
     } else if (d < r + 4) {
       if (p.y > cave.y + H * .6) { p.y = Math.max(p.y, roof(p.x, p.z) + 4); if (S.mode === 'fly') S.vy = Math.max(S.vy, 0); }
       else { p.x = cave.x + x / d * (r + 4); p.z = cave.z + z / d * (r + 4); S.speed *= .9; }
@@ -458,6 +480,7 @@ function start(g) {
       if (status.chill > 0) { status.chill -= dt; S.speed *= 1 - dt * .9; flash = Math.max(flash, .2); flashColor = TINTS.ice; }
     }
 
+    tickNo++;
     for (const d of dragons) think(d, dt);
     moveShots(dt);
     /* my shots go off when they reach a wild dragon */
