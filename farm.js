@@ -34,10 +34,11 @@ function cloneRig(source) {
 }
 
 async function start(g) {
-  const mobile = g.mobile(), per = mobile ? 3 : 5, herd = [];
+  const mobile = g.mobile(), per = mobile ? 2 : 3, herd = [];
   const V = (x = 0, y = 0, z = 0) => g.Vec3(x, y, z);
   const free = (x, z) => {
-    const y = g.ground(x, z);
+    const y = g.ground(x, z), c = window.__world?.cave;
+    if (c && Math.hypot(x - c.x, z - c.z) < c.R + 8) return false;
     return y > 1.2 && y < 70 && Math.abs(g.ground(x + 3, z) - y) < 1.8 && Math.abs(g.ground(x, z + 3) - y) < 1.8 &&
       !g.giants.some(G => Math.hypot(x - G.x, z - G.z) < G.r + 3);
   };
@@ -53,10 +54,14 @@ async function start(g) {
     const bin = atob(window.ANIMALS[kind]), u = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     const gltf = await new g.GLTFLoader().parseAsync(u.buffer, '');
-    /* one herd of each kind near the start, so they are easy to find */
-    const near = { cow: [-45, -15], goat: [50, 0], sheep: [5, -55] }[kind];
-    const home = spot(near[0], near[1], 30);
-    for (let n = 0; n < per; n++) {
+    /* one herd near where you start, and more of them all over the map */
+    const at = { cow: .4, goat: 2.5, sheep: 4.6 }[kind];
+    const homes = [spot(g.S.p.x + Math.cos(at) * 85, g.S.p.z + Math.sin(at) * 85, 30)];
+    for (let h = 0; h < (mobile ? 3 : 5); h++) {
+      const angle = at + h * 6.283 / (mobile ? 3 : 5), r = 280 + Math.random() * 900;
+      homes.push(spot(Math.cos(angle) * r, Math.sin(angle) * r, 120));
+    }
+    for (const home of homes) for (let n = 0; n < per; n++) {
       const root = new g.Group(), model = cloneRig(gltf.scene), mats = [];
       model.scale.setScalar(k.scale * (.9 + Math.random() * .2));
       model.traverse(o => {
@@ -109,6 +114,9 @@ async function start(g) {
 
   window.__farm = {
     herd,
+    /* a fallen animal close enough to eat */
+    food(p, range) { return herd.find(a => a.dead && a.dead < 68 && !a.eaten && Math.hypot(a.x - p.x, a.z - p.z) < range && p.y - a.root.position.y < 9); },
+    eat(a) { a.eaten = true; a.dead = 75; a.root.visible = false; },
     /* an explosion */
     blast(p, radius, el) {
       for (const a of herd) if (!a.dead && a.root.visible && Math.hypot(a.x - p.x, a.z - p.z) < radius * .8 + 1.5 && Math.abs(a.root.position.y + 1.5 - p.y) < radius + 3) kill(a, el);
@@ -135,9 +143,9 @@ async function start(g) {
         if (a.dead) {
           a.dead += dt;
           /* after a while the body sinks away; later a new animal appears at home */
-          const gone = a.dead - 16;
-          if (a.dead > 40 && Math.hypot(a.home[0] - S.p.x, a.home[1] - S.p.z) > 30) {
-            [a.x, a.z] = spot(a.home[0], a.home[1], 26); a.dead = 0; a.hurt = 0;
+          const gone = a.dead - 70;
+          if (a.dead > 100 && Math.hypot(a.home[0] - S.p.x, a.home[1] - S.p.z) > 30) {
+            [a.x, a.z] = spot(a.home[0], a.home[1], 26); a.dead = 0; a.hurt = 0; a.eaten = false;
             for (const x of a.mats) x.m.color.copy(x.c);
             a.mixer.stopAllAction(); a.state = ''; set(a, 'Idle', 2);
           } else if (gone > 4) a.root.visible = false;

@@ -277,7 +277,7 @@ function start(g) {
     if ((el === 'fire' || el === 'orb' || el === 'black') && Math.random() < dt * 14) smoke.add(from.clone().addScaledVector(dir, 26 + Math.random() * 14), dir.clone().multiplyScalar(14).add(V(rnd() * 8, 4, rnd() * 8)), 3, 1.3, el === 'black' ? [.006, .014, .009] : [.09, .07, .06], { grow: 3, a: el === 'black' ? .7 : .45, up: 4 });
     if ((el === 'fire' || el === 'orb' || el === 'black') && Math.random() < dt * 30) flames.add(from.clone(), dir.clone().multiplyScalar(45 + speed).add(V(rnd(), rnd(), rnd()).multiplyScalar(34)), .22, .9, el === 'black' ? PHOS : el === 'orb' ? GOLD : FIRE2, { grow: 0, drag: 1, up: -12 });
     touch(el, from, dir, speed, dt, who);
-    if (own) window.__farm?.stream(from, dir, el, dt, reachOf(speed));
+    if (own) { window.__farm?.stream(from, dir, el, dt, reachOf(speed)); window.__world?.stream(from, dir, el, dt, reachOf(speed)); }
   }
 
   /* ---------- the sound of a breath: one continuous voice built from layers ---------- */
@@ -372,7 +372,7 @@ function start(g) {
   }
 
   const remoteUntil = new Map();
-  window.__fx = { linger: lingerAt, tick, remoteBreath(id) { remoteUntil.set(id, performance.now() + 420); }, impact(b) { around(elementOfShot(b), b.p.clone(), 5 + b.power * 16); } };
+  window.__fx = { linger: lingerAt, tick, emit(el, from, dir, speed, dt, who) { breathe(el, from, dir, speed, dt, false, who); }, remoteBreath(id) { remoteUntil.set(id, performance.now() + 420); }, impact(b) { around(elementOfShot(b), b.p.clone(), 5 + b.power * 16); } };
 
   let e = 0, linger = 0, last = null, T = 0;
   function tick(dt) {

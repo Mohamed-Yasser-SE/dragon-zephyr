@@ -36,7 +36,7 @@ function start(g) {
     const beside = (x, z) => Math.abs((x - p.x) * dir.z - (z - p.z) * dir.x) / flat;
     const trees = g.trees.filter(t => beside(t.x, t.z) < 6 * t.s && (t.x - p.x) * dir.x + (t.z - p.z) * dir.z > -6);
     const beasts = (window.__farm?.herd || []).filter(a => !a.dead && a.root.visible && beside(a.x, a.z) < 3);
-    const enemies = mp?.active ? [...mp.remotes.values()].filter(r => r.root) : [];
+    const enemies = mp?.active ? [...mp.remotes.values()].filter(r => r.root) : (window.__world?.dragons || []).filter(d => d.state !== 'dead');
     let target = false;
     for (let d = 0; d < reach; d += step) {
       p.addScaledVector(dir, step);
