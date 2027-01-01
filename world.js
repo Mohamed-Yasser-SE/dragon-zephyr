@@ -289,6 +289,7 @@ function start(g) {
     if (!inside(S.p)) d.angry = 45;
     if (d.state === 'ground' && d.angry) { d.t = 0; d.cool = Math.min(d.cool, 1); }
     if (d.hpLeft <= 0) {
+      window.__acc?.add('kills');
       d.state = 'dead'; d.t = 45; d.angry = 0; d.breath = d.charge = 0; d.mixer.timeScale = .15;
       for (const x of d.mats) x.m.color.copy(x.c).multiplyScalar(.3);
       g.hc(`وقّعت ${d.def.name} 🔥`); g.play('roar3', { v: 1.3, r: .7, echo: .7 });
@@ -352,7 +353,7 @@ function start(g) {
     if (d.angry > 0) { d.angry -= dt; if (dist > 450 || dead || inside(S.p)) d.angry = 0; }
     const flyHeight = floorAt(p.x, p.z) + UP;
     let tx = p.x, ty = p.y, tz = p.z, speed = 0, face = null, pitch = 0;
-    if (d.crew) ({ tx, ty, tz, speed, face } = crewMove(d, dt));
+    if (d.crew) { const m = crewMove(d, dt); ({ tx, ty, tz, speed, face } = m); d.gait = m.gait; }
     else if (d.angry > 0) {
       const toFly = S.mode === 'fly' || dist > 70 || S.p.y - flyHeight > 12;
       face = Math.atan2(-(S.p.x - p.x), -(S.p.z - p.z));
@@ -426,76 +427,130 @@ function start(g) {
     d.root.rotation.y = d.yaw; d.root.rotation.x += (pitch - d.root.rotation.x) * Math.min(1, dt * 3); /* lean into the turns */
     const bank = airborne && dt > 0 ? clamp(wrap(d.yaw - before) / dt * .9, -.7, .7) : 0;
     d.root.rotation.z += (bank - d.root.rotation.z) * Math.min(1, dt * 3);
-    clip(d, airborne ? 'Fly' : (speed && len > 1) || (d.crew && Math.abs(S.speed) > 2) ? 'Walk' : 'Idle');
+    clip(d, airborne ? 'Fly' : (speed && len > 1) || (d.crew && d.gait && len > 1.5) ? 'Walk' : 'Idle');
     /* wingbeat: hard when climbing or setting off, easier on the way down */
-    if (d.state !== 'sleep') d.mixer.timeScale = airborne ? clamp(1.15 + pitch * 1.4 + (speed > 50 ? .4 : 0), .75, 1.9) : d.crew && Math.max(speed, Math.abs(S.speed)) > 6 ? clamp(Math.max(speed, Math.abs(S.speed)) / 9, 1, 2.6) : 1;
+    if (d.state !== 'sleep') d.mixer.timeScale = airborne ? clamp(1.15 + pitch * 1.4 + (speed > 50 ? .4 : 0), .75, 1.9) : d.crew && speed > 8 ? clamp(speed / 9, 1, 2.6) : d.crew && d.nap ? .25 : 1;
     animate(d, dt, dist);
   }
 
-  /* ================= the call: a roar held for five seconds brings them all ================= */
+  /* ================= the herd: a roar held for five seconds, and I am their leader ================= */
   const NEED = 5;
-  let roared = 0, quiet = 0, crew = false, orbit = 0, ready = false, crewTime = 0;
-  const centreOfRing = V(), wasAt = V(), moved = V();
+  let roared = 0, quiet = 0, crew = false, ready = false, crewTime = 0, form = '';
+  const wasAt = V(), moved = V(), anchor = V();
   const living = () => dragons.filter(d => d.crew && d.state !== 'dead');
-  const flying = () => (S.mode === 'fly' || S.mode === 'takeoff') && !inside(S.p);
+  const airborneMe = () => (S.mode === 'fly' || S.mode === 'takeoff') && !inside(S.p);
+
+  /* a free place to stand near me, away from the others */
+  function place(d, tight) {
+    const home = inside(S.p), cx = home ? cave.x : S.p.x, cz = home ? cave.z : S.p.z;
+    const near = home ? R + 8 : 15, wide = home ? R + 45 : tight ? 45 : 65;
+    let x = cx, z = cz;
+    for (let i = 0; i < 30; i++) {
+      const a = rand(0, 6.283), r = rand(near, wide);
+      x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r;
+      if (g.ground(x, z) > .5 && !living().some(o => o !== d && Math.hypot(o.spot.x - x, o.spot.z - z) < 10)) break;
+    }
+    d.spot.set(x, 0, z);
+  }
+  function act(d, name, time) { d.doing = name; d.doFor = time; }
+
   function call() {
-    crew = true; crewTime = 0; ready = false; roared = 0; wasAt.copy(S.p);
+    const again = crew;
+    crew = true; crewTime = 0; ready = false; roared = 0; wasAt.copy(S.p); anchor.copy(S.p); form = '';
     const all = dragons.filter(d => d.state !== 'dead');
-    /* each takes the place on the circle nearest to the side it comes from */
-    const side = d => Math.atan2(d.root.position.z - S.p.z, d.root.position.x - S.p.x);
-    all.sort((a, b) => side(a) - side(b));
     all.forEach((d, i) => {
       const p = d.root.position, far = Math.hypot(p.x - S.p.x, p.z - S.p.z);
-      d.crew = true; d.joined = false; d.angry = 0; d.breath = d.charge = 0; d.state = 'crew'; d.mixer.timeScale = 1;
-      d.angle = -Math.PI + (i + .5) / all.length * Math.PI * 2;
-      /* those on the far side of the map start closer, so nobody keeps you waiting */
+      d.crew = true; d.joined = false; d.angry = 0; d.breath = d.charge = 0; d.state = 'crew'; d.mixer.timeScale = 1; d.nap = false;
+      d.slot = i; d.spot = d.spot || V(); act(d, 'come', 20);
       if (far > 420) { p.x = S.p.x + (p.x - S.p.x) / far * 420; p.z = S.p.z + (p.z - S.p.z) / far * 420; p.y = floorAt(p.x, p.z) + 70; }
     });
-    g.hc('🐉 التنانين سمعتك… جاية');
+    all.forEach(d => place(d, true));
+    g.hc(again ? '🐉 القطيع جايلك' : '🐉 القطيع سمعك… إنت القائد');
     [0, 600, 1300].forEach((ms, i) => setTimeout(() => g.play('roar' + (i + 1), { v: .8, r: .7 + i * .16, echo: .8 }), 900 + ms));
   }
   function disband(text) {
     for (const d of living()) { d.state = d.root.position.y > floorAt(d.root.position.x, d.root.position.z) + UP + 4 ? 'fly' : 'ground'; d.t = rand(6, 16); d.wait = 0; }
-    for (const d of dragons) d.crew = false;
+    for (const d of dragons) { d.crew = false; d.nap = false; }
     crew = false; if (text) g.hc(text);
   }
-  function crewMove(d, dt) {
-    const p = d.root.position, air = flying(), home = inside(S.p);
-    /* once it has its place it travels with me, so the circle never falls behind */
-    if (d.joined && !home) { p.x += moved.x; p.z += moved.z; if (air) p.y += moved.y; }
-    const a = d.angle + (air ? orbit : 0), radius = home ? R + 16 : Math.max(26, dragons.length * 1.75) + (air ? 6 : 0);
-    const x = centreOfRing.x + Math.cos(a) * radius, z = centreOfRing.z + Math.sin(a) * radius;
-    let y = air ? Math.max(S.p.y + Math.sin(performance.now() / 900 + d.angle * 3) * 2.5, floorAt(x, z) + 8) : floorAt(x, z) + (g.ground(x, z) < 0 ? 7 : UP);
+
+  /* flying: a tidy arrowhead behind the leader */
+  function flock(d) {
+    const p = d.root.position;
+    if (d.joined) { p.x += moved.x; p.y += moved.y; p.z += moved.z; }
+    const row = Math.floor(d.slot / 2) + 1, side = d.slot % 2 ? 1 : -1, back = 11 + row * 8.5, out = side * (6 + row * 6.5);
+    const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw), x = S.p.x - fx * back - fz * out, z = S.p.z - fz * back + fx * out;
+    let y = Math.max(S.p.y + 1 + Math.sin(performance.now() / 800 + d.slot) * 1.4 - Math.sin(S.pitch) * back * .6, floorAt(x, z) + 7);
     const flat = Math.hypot(x - p.x, z - p.z), far = Math.hypot(flat, y - p.y);
-    d.joined = !home && far < 30;
-    const speed = far < .8 ? 0 : clamp(far * .9, 0, d.joined ? 45 : 130);
-    /* come in from above and only drop down near the place */
-    if (flat > 40) y = Math.max(y, floorAt(p.x, p.z) + 30);
-    let face = null;
-    if (flat < 6) face = air ? Math.atan2(Math.sin(a), -Math.cos(a)) : Math.abs(S.speed) > 2 && !home ? S.yaw : Math.atan2(-(S.p.x - p.x), -(S.p.z - p.z));
-    return { tx: x, ty: y, tz: z, speed, face };
+    d.joined = far < (d.joined ? 60 : 28);
+    const speed = far < .6 ? 0 : clamp(far * 1.1, 0, d.joined ? 55 : 130);
+    if (flat > 45) y = Math.max(y, floorAt(p.x, p.z) + 30);
+    return { tx: x, ty: y, tz: z, speed, face: flat < 14 ? S.yaw : null, gait: false };
   }
 
+  /* on the ground: they stay around me and live their own lives */
+  function roam(d, dt) {
+    const p = d.root.position, gap = Math.hypot(p.x - anchor.x, p.z - anchor.z);
+    d.nap = false; d.doFor -= dt;
+    if (d.doing !== 'come' && d.doing !== 'walk' && gap > (inside(S.p) ? R + 70 : 85)) { place(d); act(d, 'come', 15); }
+    const flat = Math.hypot(d.spot.x - p.x, d.spot.z - p.z);
+    let x = d.spot.x, z = d.spot.z, y = floorAt(x, z) + UP, speed = 0, face = null;
+    if (d.doing === 'come' || d.doing === 'walk') {
+      speed = d.doing === 'walk' ? 6 : clamp(flat * .8, 8, 110);
+      if (flat > 45) y = Math.max(y, floorAt(p.x, p.z) + 28);
+      if (flat < 2.5 || d.doFor <= 0) act(d, 'idle', rand(2, 6));
+    } else {
+      x = p.x; z = p.z; y = floorAt(x, z) + UP;
+      if (d.doing === 'hop') {                                   /* a short turn in the air */
+        const a = performance.now() / 1800 + d.slot;
+        x = d.spot.x + Math.cos(a) * 12; z = d.spot.z + Math.sin(a) * 12; y = floorAt(x, z) + 16; speed = 16;
+      } else {
+        if (p.y > y + 1.5) speed = 22;                           /* come down first */
+        if (d.doing === 'look') face = Math.atan2(-(S.p.x - p.x), -(S.p.z - p.z));
+        if (d.doing === 'turn') face = d.heading;
+        d.nap = d.doing === 'nap';
+      }
+      if (d.doFor <= 0) {
+        const r = Math.random();
+        if (r < .34) { place(d); act(d, 'walk', 14); }
+        else if (r < .5) act(d, 'look', rand(2, 5));
+        else if (r < .64) { d.heading = rand(0, 6.283); act(d, 'turn', rand(2, 5)); }
+        else if (r < .76) act(d, 'idle', rand(3, 7));
+        else if (r < .85) act(d, 'nap', rand(8, 16));
+        else if (r < .93 && !inside(S.p)) { d.spot.set(p.x, 0, p.z); act(d, 'hop', rand(6, 10)); }
+        else { act(d, 'idle', 3); g.play('roar' + (1 + (Math.random() * 3 | 0)), { v: .25, r: .8 + Math.random() * .4 }); }
+      }
+    }
+    return { tx: x, ty: y, tz: z, speed, face, gait: speed > .5 };
+  }
+  function crewMove(d, dt) { return airborneMe() ? flock(d) : roam(d, dt); }
+
   const crewBtn = el('crew', '', 'button');
-  const crewPress = () => { if (crew) disband('رجعوا لحياتهم'); };
+  const crewPress = () => { if (crew) disband('القطيع رجع لحياته'); };
   crewBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); crewPress(); });
   addEventListener('keydown', e => { if (e.code === 'KeyB' && !e.repeat) crewPress(); });
   function crewStep(dt) {
     let label = '';
-    if (g.getRoar() && !dead) { S.shake = Math.max(S.shake, .3); quiet = 0; if (!crew) roared += dt; }
+    if (g.getRoar() && !dead) { S.shake = Math.max(S.shake, .3); quiet = 0; if (roared >= 0) roared += dt; }
     else if ((quiet += dt) > .5) roared = 0;
-    if (!crew && roared >= NEED) call();
-    if (!crew && roared > .8) label = `📣 بتنادي التنانين… ${Math.floor(roared)} / ${NEED}`;
+    if (roared >= NEED) { call(); roared = -1; }                 /* once per roar, however long it is held */
+    if (roared > .8) label = `📣 ${crew ? 'بتنادي القطيع' : 'بتنادي التنانين'}… ${Math.floor(roared)} / ${NEED}`;
     if (crew) {
-      crewTime += dt; orbit += dt * .3;
+      crewTime += dt;
       moved.copy(S.p).sub(wasAt); wasAt.copy(S.p);
-      if (moved.length() > 25) moved.set(0, 0, 0);            /* a jump, not a flight */
-      if (inside(S.p)) centreOfRing.set(cave.x, cave.y, cave.z); else centreOfRing.copy(S.p);
+      if (moved.length() > 25) moved.set(0, 0, 0);
+      const now = airborneMe() ? 'air' : 'ground';
+      if (now !== form) {                                        /* took off, or came down */
+        form = now; anchor.copy(S.p);
+        for (const d of living()) { d.joined = false; if (now === 'ground') { place(d, true); act(d, 'come', 20); } }
+      } else if (now === 'ground') {
+        if (Math.hypot(S.p.x - anchor.x, S.p.z - anchor.z) > 22) anchor.copy(S.p);
+      }
       if (dead) disband();
-      else {
-        const all = living().length, here = living().filter(d => d.joined).length;
-        if (!ready && (here >= all || crewTime > 20)) { ready = true; g.hc('كلهم حواليك 🐉'); }
-        label = (ready || inside(S.p) ? '✋ خليهم يروحوا' : `🐉 جايين… ${here} / ${all}`) + (mobile ? '' : ' (B)');
+      else if (!label) {
+        const all = living().length, here = living().filter(d => Math.hypot(d.root.position.x - S.p.x, d.root.position.z - S.p.z) < 130).length;
+        if (!ready && (here >= all || crewTime > 20)) { ready = true; g.hc('القطيع كله معاك 🐉'); }
+        label = (ready ? '✋ خليهم يروحوا' : `🐉 جايين… ${here} / ${all}`) + (mobile ? '' : ' (B)');
       }
     }
     crewBtn.style.display = label ? 'block' : 'none';

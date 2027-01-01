@@ -97,7 +97,7 @@ async function start(g) {
   let count = 0;
   function kill(a, el) {
     if (a.dead) return;
-    a.dead = .001;
+    a.dead = .001; window.__acc?.add('hunted');
     const t = TINT[el] || TINT.fire;
     for (const x of a.mats) x.m.color.setRGB(x.c.r * t[0], x.c.g * t[1], x.c.b * t[2]);
     set(a, 'Death', 1e9, true);

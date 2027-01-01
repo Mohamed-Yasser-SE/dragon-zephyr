@@ -26,6 +26,15 @@ function grid(cards) {
   const box = document.createElement('div'); box.className = 'dz-grid';
   cards[0].before(box); box.append(...cards);
   cards.forEach((el, i) => stats(el, el.dataset.i !== undefined ? +el.dataset.i : i));
+  const acc = window.__acc; if (!acc?.me) return;
+  cards.forEach((el, i) => {
+    const key = window.__g?.ur?.[el.dataset.i !== undefined ? +el.dataset.i : i]?.key; if (!key) return;
+    el.dataset.key = key;
+    if (!acc.owns(key)) { el.classList.add('locked'); el.insertAdjacentHTML('beforeend', `<span class="price">🔒 هاته بـ ${acc.price(key)} 💰</span>`); }
+  });
+  /* start on the dragon I rode last */
+  const last = cards.find(el => el.dataset.key === acc.me.selected);
+  if (last && !last.classList.contains('locked') && !last.classList.contains('on')) queueMicrotask(() => last.click());
 }
 
 function home(h) {
