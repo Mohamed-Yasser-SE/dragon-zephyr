@@ -4,7 +4,7 @@
 'use strict';
 /* Google sign-in needs a client ID from console.cloud.google.com (OAuth client, type "Web application",
  * authorised origin https://mohamed-yasser-se.github.io). Paste it between the quotes to switch the button on. */
-const GOOGLE_CLIENT_ID = '';
+const GOOGLE_CLIENT_ID = '634611466870-5s3ojiv4b6adavi500t5icocg473k6eq.apps.googleusercontent.com';
 const PRICES = { fire: 0, eastern: 0, shadow: 0, ice: 0, venom: 0, bone: 0 };      /* coins; free for now */
 const KEY = 'ld-accounts', FIRST = 'fire';
 
