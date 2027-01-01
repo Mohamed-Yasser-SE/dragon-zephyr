@@ -9,6 +9,18 @@
 (() => {
   'use strict';
 
+  /* Relay (TURN) for networks that block direct links, such as mobile data. These two values are
+   * public by design (every player's browser needs them); they only spend the free Metered quota. */
+  const TURN = { username: 'e0a7652557cce0df26a1f449', credential: 'auWBeFvV6/fPokoe' };
+  const ICE = window.__ice = {
+    iceServers: [
+      { urls: ['stun:stun.relay.metered.ca:80', 'stun:stun.l.google.com:19302'] },
+      ...['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp',
+        'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'].map(urls => ({ urls, ...TURN })),
+    ],
+    sdpSemantics: 'unified-plan',
+  };
+
   // ===== Constants =====
   const ARENA_R = 320;          // Much smaller than open world (5200x5200 => ~1/66th area)
   const ARENA_MAX_Y = 260;      // Comfort ceiling inside arena
@@ -416,13 +428,13 @@
       MP.ended = false;
       MP.roomCode = genCode();
       MP.timeLeft = MP.durationMin * 60;
-      const peer = new window.Peer(PEER_PREFIX + MP.roomCode, { debug: 1 });
+      const peer = new window.Peer(PEER_PREFIX + MP.roomCode, { debug: 1, config: ICE });
       MP.peer = peer;
       let settled = false;
 
       const failTimer = setTimeout(() => {
         if (!settled) { settled = true; reject(new Error('الاتصال أخد وقت طويل. جرب تاني.')); }
-      }, 12000);
+      }, 20000);
 
       peer.on('open', id => {
         clearTimeout(failTimer);
@@ -587,13 +599,13 @@
       MP.active = true;
       MP.playing = false;
       MP.ended = false;
-      const peer = new window.Peer({ debug: 1 });
+      const peer = new window.Peer({ debug: 1, config: ICE });
       MP.peer = peer;
       let settled = false;
 
       const failTimer = setTimeout(() => {
         if (!settled) { settled = true; reject(new Error('مفيش رد من الغرفة. اتأكد من الكود والإنترنت.')); }
-      }, 14000);
+      }, 25000);
 
       peer.on('open', id => {
         MP.myId = id;

@@ -24,7 +24,7 @@ async function makeCode() {
 
 /* ---------- connection ---------- */
 function listen() {
-  peer = new window.Peer(PREFIX + code, { debug: 0 });
+  peer = new window.Peer(PREFIX + code, { debug: 0, config: window.__ice });
   peer.on('open', () => { online = true; draw(); });
   peer.on('connection', conn => {
     conn.on('data', msg => {
@@ -44,7 +44,7 @@ function send(to, msg) {
     if (!peer || !online) return resolve(null);
     const conn = peer.connect(PREFIX + to, { reliable: true });
     const done = answer => { clearTimeout(timer); resolve(answer); setTimeout(() => { try { conn.close(); } catch {} }, 500); };
-    const timer = setTimeout(() => done(null), 15000);
+    const timer = setTimeout(() => done(null), 20000);
     conn.on('open', () => conn.send({ ...msg, name: clean(window.__acc.me?.name) }));
     conn.on('data', done);
     conn.on('error', () => done(null));
