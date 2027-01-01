@@ -36,6 +36,7 @@
 
   // ===== State =====
   const MP = {
+    mode: 'ffa',          // which game is being played (see modes.js)
     active: false,        // Inside a room (lobby or playing)
     playing: false,       // Match actively running
     ended: false,         // Match finished (showing podium)
@@ -486,6 +487,7 @@
     if (!had) return;
     removeRemote(id);
     broadcast({ t: 'leave', id });
+    window.__modes?.left(id);
     if (why && p) toast(`${p.name} ${why}`);
     if (!MP.playing && !MP.ended) renderLobbyList();
     renderScoreboard();
@@ -537,9 +539,12 @@
         yaw: 0, pitch: 0, roll: 0, mode: 'fly', speed: 20, flap: 0,
       };
       MP.players.set(id, p);
+      window.__modes?.joined(id);
       // Send welcome snapshot to new guest
       safeSend(conn, {
         t: 'welcome',
+        mode: MP.mode,
+        ms: window.__modes?.state,
         roomCode: MP.roomCode,
         durationMin: MP.durationMin,
         timeLeft: MP.timeLeft,
@@ -559,6 +564,7 @@
     const p = MP.players.get(id);
     if (!p) return;
 
+    if (msg.t === 'mev') { window.__modes?.event(id, msg); return; }
     if (msg.t === 'ready') {
       p.ready = !!msg.ready;
       broadcast({ t: 'ready', id, ready: p.ready });
@@ -656,6 +662,8 @@
       if (typeof msg.gameSpeed === "number") MP.gameSpeed = msg.gameSpeed;
       MP.players.clear();
       for (const p of msg.players) MP.players.set(p.id, p);
+      MP.mode = msg.mode || 'ffa';
+      if (window.__modes) window.__modes.state = msg.ms;
       if (MP.playing) enterGameArena();
       else if (MP.ended) showPodium();
       else showLobby();
@@ -673,7 +681,14 @@
       removeRemote(msg.id);
       if (!MP.playing && !MP.ended) renderLobbyList();
       renderScoreboard();
+    } else if (msg.t === 'm') {
+      window.__modes?.apply(msg);
+    } else if (msg.t === 'say') {
+      toast(msg.text);
     } else if (msg.t === 'start') {
+      window.__modes?.clear();
+      MP.mode = msg.mode || 'ffa';
+      if (window.__modes) window.__modes.state = msg.ms;
       MP.timeLeft = msg.timeLeft;
       MP.durationMin = msg.durationMin;
       if (typeof msg.timeIdx === "number") applyTime(msg.timeIdx);
@@ -706,7 +721,7 @@
       const a = MP.players.get(msg.attacker);
       if (v) { v.dead = true; v.hp = 0; v.resp = RESPAWN_SEC; }
       if (a) a.score = msg.score;
-      toast(`🔥 ${a?.name || 'لاعب'} أسقط ${v?.name || 'لاعب'}! (+1 نقطة)`);
+      toast(`🔥 ${a?.name || (msg.attacker === 'boss' ? 'الوحش' : 'لاعب')} أسقط ${v?.name || 'لاعب'}!`);
       if (msg.victim === MP.myId) startLocalDeath();
       renderScoreboard();
     } else if (msg.t === 'respawn') {
@@ -727,6 +742,7 @@
       MP.ui.board.style.display = 'none';
       MP.ui.markers.style.display = 'none';
       if (MP.ui.hpWrap) MP.ui.hpWrap.style.display = 'none';
+      window.__modes?.reset();
       if (typeof msg.durationMin === 'number') MP.durationMin = msg.durationMin;
       if (typeof msg.timeIdx === 'number') applyTime(msg.timeIdx);
       if (typeof msg.gameSpeed === 'number') MP.gameSpeed = msg.gameSpeed;
@@ -759,6 +775,7 @@
       MP.playing = false;
       MP.ended = true;
       MP.timeLeft = 0;
+      MP.result = msg.result || '';
       showPodium();
     }
   }
@@ -805,6 +822,7 @@
         <div style="font-size:13px;color:#ffd590;font-weight:700;margin-top:6px">⏩ سرعة اللعبة</div>
         <div id="mp-lb-speeds">${SPEEDS.map(s => `<button data-s="${s}" class="${MP.gameSpeed === s ? 'on' : ''}">${s}x</button>`).join('')}</div>
       </div>` : `<p class="mp-hint">الوقت الحالي: <strong>${TIMES[MP.timeIdx] || 'نهار'}</strong> · سرعة اللعبة: <strong>${MP.gameSpeed}x</strong></p>`}
+      ${window.__modes?.lobbyHtml() || ''}
       <div id="mp-lobby-list"></div>
       <p id="mp-ready-hint" class="mp-hint"></p>
       <p>
@@ -815,6 +833,7 @@
         <button id="mp-leave">خروج</button>
       </p>
     `);
+    window.__modes?.bindLobby(MP.ui.modal);
     MP.ui.modal.querySelector('#mp-copy').onclick = () => copyCode(MP.roomCode);
     MP.ui.modal.querySelector('#mp-leave').onclick = leaveRoom;
     MP.ui.modal.querySelector('#mp-friends').onclick = () => window.__friends?.open();
@@ -863,7 +882,7 @@
           ? '<span class="mp-rdy ok">👑 القائد</span>'
           : (p.ready ? '<span class="mp-rdy ok">✅ جاهز</span>' : '<span class="mp-rdy wait">⏳ مستني</span>');
         return `<div class="mp-lrow">
-          <span>${esc(p.name)}${p.id === MP.myId ? ' <small>(أنت)</small>' : ''} <small style="opacity:.7">· ${esc(ur[p.dragon]?.name || '')}</small></span>
+          <span>${window.__modes?.tag(p) || ''}${esc(p.name)}${p.id === MP.myId ? ' <small>(أنت)</small>' : ''} <small style="opacity:.7">· ${esc(ur[p.dragon]?.name || '')}</small></span>
           <span>${badge}${MP.isHost && !p.host ? `<button class="mp-kick" data-kick="${esc(p.id)}">طرد ✕</button>` : ''}</span>
         </div>`;
       }).join('');
@@ -892,13 +911,19 @@
       toast('لازم كل اللاعبين يضغطوا جاهز الأول!');
       return;
     }
+    const missing = window.__modes?.canStart();
+    if (missing) { toast(missing); return; }
     MP.timeLeft = MP.durationMin * 60;
     MP.ended = false;
     for (const p of MP.players.values()) {
-      p.hp = MAX_HP; p.score = 0; p.dead = false; p.resp = 0;
+      p.hp = MAX_HP; p.score = 0; p.dead = false; p.resp = 0; p.respEnd = 0;
     }
+    window.__modes?.reset();
+    window.__modes?.hostStart();
     broadcast({
       t: 'start',
+      mode: MP.mode,
+      ms: window.__modes?.state,
       durationMin: MP.durationMin,
       timeLeft: MP.timeLeft,
       timeIdx: MP.timeIdx,
@@ -994,6 +1019,8 @@
     S.vy = 0;
     S.stam = 1;
     S.charging = false;
+    const at = window.__modes?.spawn();
+    if (at) { S.p.set(at.x, at.y, at.z); S.yaw = at.yaw; }
     g.root.visible = true;
   }
 
@@ -1148,17 +1175,19 @@
     if (!MP.isHost) return;
     const v = MP.players.get(victimId);
     const a = MP.players.get(attackerId);
-    if (!v || v.dead || !MP.playing || MP.ended) return;
+    if (!MP.playing || MP.ended || (victimId !== 'boss' && (!v || v.dead))) return;
+    if (window.__modes?.damage(victimId, attackerId) || !v) return;
 
     v.hp = Math.max(0, v.hp - 1);
     if (v.hp === 0) {
       v.dead = true;
       v.resp = RESPAWN_SEC;
       v.respEnd = Date.now() + RESPAWN_SEC * 1000;
-      if (a && a.id !== v.id) a.score += 1;
+      if (a && a.id !== v.id && !window.__modes?.ownScore()) a.score += 1;
+      window.__modes?.killed(victimId);
       const newScore = a ? a.score : 0;
       broadcast({ t: 'kill', victim: victimId, attacker: attackerId, score: newScore });
-      toast(`🔥 ${a?.name || 'لاعب'} أسقط ${v.name}! (+1 نقطة)`);
+      toast(`🔥 ${a?.name || (attackerId === 'boss' ? 'الوحش' : 'لاعب')} أسقط ${v.name}!`);
       if (victimId === MP.myId) startLocalDeath();
     } else {
       broadcast({ t: 'dmg', victim: victimId, hp: v.hp, attacker: attackerId });
@@ -1224,7 +1253,7 @@
       rows.innerHTML = list.map(p => {
         const hpDots = p.dead ? '💀' : ('●'.repeat(p.hp) + '○'.repeat(Math.max(0, MAX_HP - p.hp)));
         return `<div class="mp-brow${p.id === MP.myId ? ' me' : ''}${p.dead ? ' dead' : ''}">
-          <span class="mp-bname">${p.host ? '👑 ' : ''}${esc(p.name)}</span>
+          <span class="mp-bname">${window.__modes?.tag(p) || ''}${p.host ? '👑 ' : ''}${esc(p.name)}</span>
           <span class="mp-bhp">${hpDots}</span>
           <span class="mp-bscore">${p.score}</span>
         </div>`;
@@ -1238,6 +1267,7 @@
     MP.playing = false;
     MP.ended = false;
     MP.dead = false;
+    window.__modes?.reset();
     MP.timeLeft = MP.durationMin * 60;
     for (const p of MP.players.values()) {
       p.hp = MAX_HP; p.score = 0; p.dead = false; p.resp = 0; p.respEnd = 0;
@@ -1278,7 +1308,7 @@
       ).join('')}</div>` : '';
 
     MP.ui.podium.innerHTML = `<div>
-      <h2>🏆 انتهى الوقت — الترتيب النهائي</h2>
+      <h2>${esc(MP.result || '🏆 انتهى الوقت — الترتيب النهائي')}</h2>
       <div class="mp-podium-top">${podHtml}</div>
       ${restHtml}
       <p>
@@ -1355,6 +1385,9 @@
       S.vy = Math.min(S.vy, 0);
     }
 
+    window.__modes?.tick(dt);
+    if (!MP.playing) return;
+
     // Broadcast own state at ~15 Hz (skip movement spam while dead)
     MP.syncAcc += dt;
     if (!MP.dead && MP.syncAcc >= SYNC_INTERVAL) {
@@ -1393,13 +1426,7 @@
         const tEl = document.getElementById('mp-timer');
         if (tEl) tEl.textContent = fmtTime(MP.timeLeft);
         broadcast({ t: 'tick', timeLeft: MP.timeLeft });
-        if (MP.timeLeft <= 0) {
-          MP.playing = false;
-          MP.ended = true;
-          const summary = [...MP.players.values()].map(p => ({ id: p.id, score: p.score }));
-          broadcast({ t: 'end', players: summary });
-          showPodium();
-        }
+        if (MP.timeLeft <= 0) finishMatch();
       }
     }
 
@@ -1414,6 +1441,15 @@
 
     // Minimap overlay is invoked directly after Kv() via MP.drawMap()
   };
+
+  function finishMatch() {
+    if (!MP.isHost || !MP.playing) return;
+    MP.playing = false;
+    MP.ended = true;
+    MP.result = window.__modes?.winner() || '';
+    broadcast({ t: 'end', result: MP.result, players: [...MP.players.values()].map(p => ({ id: p.id, score: p.score })) });
+    showPodium();
+  }
 
   function updateRemotes(dt) {
     const g = G();
@@ -1591,6 +1627,9 @@
 
   function leaveRoom() {
     cleanupPeerOnly();
+    window.__modes?.clear();
+    MP.mode = 'ffa';
+    MP.result = '';
     for (const id of [...MP.remotes.keys()]) removeRemote(id);
     for (const rp of MP.remoteProjs) { G().scene.remove(rp.mesh); rp.mesh.material?.dispose(); }
     MP.remoteProjs.length = 0;
@@ -1641,6 +1680,12 @@
   };
 
   MP.leaveRoom = leaveRoom;
+  MP.api = {
+    broadcast, sendToHost, esc, spawn: spawnRemoteProjectile, damage: applyDamage, finish: finishMatch, board: renderScoreboard,
+    say: text => { toast(text); broadcast({ t: 'say', text }); },
+    list: renderLobbyList,
+    lobby: () => { if (!MP.playing && !MP.ended && MP.ui.modal?.style.display === 'block') showLobby(); },
+  };
   MP.loadPeer = loadPeerJS;
   MP.joinCode = code => { ensureUI(); MP.roomCode = code; showSetup(false); };
   MP.unban = uid => MP.banned.delete(uid);

@@ -396,6 +396,7 @@ function start(g) {
       g.VOICE.atk = true; g.VOICE.at = M.atkH.peak;            /* mouth wide open */
       S.shake = Math.max(S.shake, .12);
       if (mp && mp.playing && !mp.ended) {
+        window.__modes?.breath(from, dir, reachOf(S.speed), dt);
         netT -= dt; if (netT <= 0) { netT = .2; mp.onLocalFire && mp.onLocalFire(from, dir, 0, 'breath', g.HOT, g.RED, 1); }
         /* one quarter of health for every 0.6 s an enemy stays in the stream */
         for (const [id, r] of mp.remotes) {
