@@ -45,7 +45,7 @@ function start(g) {
     if (!confirm(question)) return;
     leaving = true;
     try { if (mp?.active) mp.leaveRoom(); } catch (e) { console.warn(e); }
-    location.reload();
+    setTimeout(() => location.reload(), 350);
   };
 
   /* ---------- mouse steering: Ctrl switches it on and off ---------- */
@@ -79,6 +79,8 @@ function start(g) {
     requestAnimationFrame(frame);
     aim();
     exit.style.display = inGame() && !overlayOpen() ? 'block' : 'none';
+    const label = window.__mp?.active ? '✕ خروج من الغرفة' : '✕ خروج';
+    if (exit.textContent !== label) exit.textContent = label;
     if (locked() && (overlayOpen() || !inGame())) document.exitPointerLock();
   })();
 }

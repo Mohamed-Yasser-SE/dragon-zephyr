@@ -50,6 +50,7 @@
     hitFlash: 0,
     hostConn: null,       // Guest -> Host DataConnection
     conns: new Map(),     // Host: peerId -> DataConnection
+    banned: new Set(),    // Host: accounts kicked from this room
     players: new Map(),   // All players: id -> {id, name, dragon, hp, score, dead, resp, host, x,y,z,yaw,pitch,roll,mode,speed,flap,lastSeen}
     remotes: new Map(),   // Remote 3D visuals: id -> {root, mixer, act, w, winged, curPos, targetPos, curQuat, targetQuat, targetMode, targetSpeed, targetFlap, dragonIdx, marker}
     remoteProjs: [],      // Tracked enemy projectiles for hit detection & visual cleanup
@@ -154,6 +155,7 @@
     .mp-rdy{font-size:12px;font-weight:700;padding:2px 8px;border-radius:12px}
     .mp-rdy.ok{background:#16a34a44;color:#86efac;border:1px solid #4ade8066}
     .mp-rdy.wait{background:#f59e0b33;color:#fde68a;border:1px solid #fbbf2455}
+    #mp-modal button.mp-kick{font-size:12px;padding:2px 10px;margin:0 8px 0 0;background:#5a1620;border-color:#ff8a8a88}
     #mp-ready-btn.is-ready{background:#16a34a;border-color:#86efac}
 
     /* Compact room code badge while playing */
@@ -228,6 +230,7 @@
 
   // ===== Helpers =====
   const G = () => window.__g;
+  const myUid = () => window.__friends?.code || (MP.uid ||= 'x' + Math.random().toString(36).slice(2, 12));
   const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const genCode = () => Array.from({ length: 6 }, () => CODE_CHARS[Math.random() * CODE_CHARS.length | 0]).join('');
   const fmtTime = s => {
@@ -314,7 +317,7 @@
     const m = showModal(`
       <h2>${isHost ? '➕ إنشاء غرفة جديدة' : '🚪 دخول غرفة'}</h2>
       <p><strong>اسمك في اللعبة:</strong></p>
-      <input id="mp-in-name" maxlength="18" placeholder="اكتب اسمك هنا" value="${esc(MP.myName)}">
+      <input id="mp-in-name" maxlength="18" placeholder="اكتب اسمك هنا" value="${esc(MP.myName || window.__acc?.me?.name || '')}">
       ${durHtml}
       <p><strong>بتلعب على إيه؟</strong></p>
       <div>
@@ -407,6 +410,7 @@
     return new Promise((resolve, reject) => {
       cleanupPeerOnly();
       MP.isHost = true;
+      MP.banned.clear();
       MP.active = true;
       MP.playing = false;
       MP.ended = false;
@@ -457,23 +461,62 @@
       MP.conns.set(conn.peer, conn);
     });
     conn.on('data', msg => onHostReceive(conn, msg));
-    conn.on('close', () => {
-      MP.conns.delete(conn.peer);
-      MP.players.delete(conn.peer);
-      removeRemote(conn.peer);
-      broadcast({ t: 'leave', id: conn.peer });
-      if (!MP.playing && !MP.ended) renderLobbyList();
-      renderScoreboard();
-    });
+    conn.on('close', () => dropGuest(conn.peer, 'خرج من الغرفة'));
     conn.on('error', () => {});
   }
+
+  /* the one way a guest leaves the room: left, lost, kicked or joined again */
+  function dropGuest(id, why) {
+    const conn = MP.conns.get(id), p = MP.players.get(id);
+    MP.conns.delete(id);
+    const had = MP.players.delete(id);
+    if (conn) setTimeout(() => { try { conn.close(); } catch {} }, 400);
+    if (!had) return;
+    removeRemote(id);
+    broadcast({ t: 'leave', id });
+    if (why && p) toast(`${p.name} ${why}`);
+    if (!MP.playing && !MP.ended) renderLobbyList();
+    renderScoreboard();
+  }
+
+  function kick(id) {
+    const p = MP.players.get(id);
+    if (!MP.isHost || MP.playing || !p || p.host) return;
+    if (p.uid) MP.banned.add(p.uid);
+    safeSend(MP.conns.get(id), { t: 'kicked' });
+    dropGuest(id, 'اتطرد من الغرفة');
+  }
+
+  /* every 2 s each side says it is still here; a silent one is removed */
+  let lastBeat = Date.now();
+  setInterval(() => {
+    const now = Date.now(), slept = now - lastBeat > 6000;
+    lastBeat = now;
+    if (!MP.active) return;
+    if (!MP.isHost) { sendToHost({ t: 'hb' }); return; }
+    broadcast({ t: 'hb' });
+    for (const p of [...MP.players.values()]) {
+      if (p.host) continue;
+      if (slept) p.seenAt = now;                    /* I was the one asleep */
+      else if (now - (p.seenAt || now) > 15000) dropGuest(p.id, 'الاتصال بيه اتقطع');
+    }
+  }, 2000);
+  addEventListener('pagehide', () => { if (MP.active) leaveRoom(); });
 
   function onHostReceive(conn, msg) {
     if (!msg || typeof msg !== 'object') return;
     const id = conn.peer;
 
+    const seen = MP.players.get(id);
+    if (seen) seen.seenAt = Date.now();
+    if (msg.t === 'bye') { dropGuest(id, 'خرج من الغرفة'); return; }
+
     if (msg.t === 'join') {
+      const uid = String(msg.uid || '').slice(0, 24);
+      if (uid && MP.banned.has(uid)) { safeSend(conn, { t: 'kicked' }); setTimeout(() => { try { conn.close(); } catch {} }, 400); return; }
+      if (uid) for (const other of [...MP.players.values()]) if (other.uid === uid && other.id !== id && !other.host) dropGuest(other.id);
       const p = {
+        uid, seenAt: Date.now(),
         id,
         name: String(msg.name || 'لاعب').slice(0, 18),
         dragon: Math.max(0, Math.min(G().ur.length - 1, Number(msg.dragon) || 0)),
@@ -557,7 +600,7 @@
         const conn = peer.connect(PEER_PREFIX + MP.roomCode, { reliable: true });
         MP.hostConn = conn;
         conn.on('open', () => {
-          safeSend(conn, { t: 'join', name: MP.myName, dragon: MP.myDragon });
+          safeSend(conn, { t: 'join', name: MP.myName, dragon: MP.myDragon, uid: myUid() });
         });
         conn.on('data', msg => {
           if (msg?.t === 'welcome' && !settled) {
@@ -570,10 +613,7 @@
           onGuestReceive(msg);
         });
         conn.on('close', () => {
-          if (MP.active) {
-            toast('صاحب الغرفة قفلها. رجعناك للرئيسية.');
-            leaveRoom();
-          }
+          if (MP.active && MP.hostConn === conn) lostRoom('الغرفة اتقفلت أو الاتصال اتقطع.');
         });
         conn.on('error', err => {
           clearTimeout(failTimer);
@@ -609,6 +649,8 @@
       else showLobby();
       return;
     }
+    if (msg.t === 'kicked') { lostRoom('صاحب الغرفة طلّعك منها.'); return; }
+    if (msg.t === 'closed') { lostRoom('صاحب الغرفة قفلها.'); return; }
     if (msg.t === 'joined') {
       MP.players.set(msg.p.id, msg.p);
       toast(`${msg.p.name} دخل الغرفة! 🐉`);
@@ -709,6 +751,14 @@
     }
   }
 
+  /* removed while on the menu or lobby: stay there. Removed mid-match: back to the main menu. */
+  function lostRoom(text) {
+    const midGame = MP.playing || MP.ended;
+    leaveRoom();
+    alert(text);
+    if (midGame) location.reload();
+  }
+
   function safeSend(conn, data) {
     try { if (conn && conn.open) conn.send(data); } catch {}
   }
@@ -749,11 +799,13 @@
         ${MP.isHost
           ? '<button class="primary" id="mp-start-btn">🔥 ابدأ المباراة</button>'
           : `<button class="primary${myReady ? ' is-ready' : ''}" id="mp-ready-btn">${myReady ? '✅ أنا جاهز (اضغط للإلغاء)' : '✋ جاهز للّعب'}</button>`}
+        <button id="mp-friends">👥 ${MP.isHost ? 'اعزم أصحابك' : 'أصحابي'}</button>
         <button id="mp-leave">خروج</button>
       </p>
     `);
     MP.ui.modal.querySelector('#mp-copy').onclick = () => copyCode(MP.roomCode);
     MP.ui.modal.querySelector('#mp-leave').onclick = leaveRoom;
+    MP.ui.modal.querySelector('#mp-friends').onclick = () => window.__friends?.open();
     const sb = MP.ui.modal.querySelector('#mp-start-btn');
     if (sb) sb.onclick = hostStartMatch;
     const rb = MP.ui.modal.querySelector('#mp-ready-btn');
@@ -800,9 +852,10 @@
           : (p.ready ? '<span class="mp-rdy ok">✅ جاهز</span>' : '<span class="mp-rdy wait">⏳ مستني</span>');
         return `<div class="mp-lrow">
           <span>${esc(p.name)}${p.id === MP.myId ? ' <small>(أنت)</small>' : ''} <small style="opacity:.7">· ${esc(ur[p.dragon]?.name || '')}</small></span>
-          ${badge}
+          <span>${badge}${MP.isHost && !p.host ? `<button class="mp-kick" data-kick="${esc(p.id)}">طرد ✕</button>` : ''}</span>
         </div>`;
       }).join('');
+    box.querySelectorAll('[data-kick]').forEach(b => { b.onclick = () => kick(b.dataset.kick); });
 
     const sb = document.getElementById('mp-start-btn');
     const hint = document.getElementById('mp-ready-hint');
@@ -1515,7 +1568,11 @@
 
   function cleanupPeerOnly() {
     if (MP.hbTimer) { clearInterval(MP.hbTimer); MP.hbTimer = null; }
-    if (MP.peer) { try { MP.peer.destroy(); } catch {} MP.peer = null; }
+    if (MP.peer) {
+      const old = MP.peer; MP.peer = null;
+      if (MP.isHost) broadcast({ t: 'closed' }); else sendToHost({ t: 'bye' });
+      setTimeout(() => { try { old.destroy(); } catch {} }, 300);   /* let the goodbye leave first */
+    }
     MP.conns.clear();
     MP.hostConn = null;
   }
@@ -1572,4 +1629,7 @@
   };
 
   MP.leaveRoom = leaveRoom;
+  MP.loadPeer = loadPeerJS;
+  MP.joinCode = code => { ensureUI(); MP.roomCode = code; showSetup(false); };
+  MP.unban = uid => MP.banned.delete(uid);
 })();
