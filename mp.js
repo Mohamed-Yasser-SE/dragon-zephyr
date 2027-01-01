@@ -968,6 +968,8 @@
 
     // Build visible 3D arena wall
     ensureArenaWall();
+    const size = window.__modes?.arena();
+    if (size) MP.arenaMesh.scale.set(size.r / ARENA_R, size.top / ARENA_MAX_Y, size.r / ARENA_R);
 
     // Show room HUD elements
     if (MP.ui.hpWrap) MP.ui.hpWrap.style.display = 'block';
@@ -1373,15 +1375,16 @@
 
     // Keep player inside the small arena (radius ARENA_R)
     const dist = Math.hypot(S.p.x, S.p.z);
-    if (dist > ARENA_R - 4) {
-      const s = (ARENA_R - 4) / dist;
+    const { r: radius, top } = window.__modes?.arena() || { r: ARENA_R, top: ARENA_MAX_Y };
+    if (dist > radius - 4) {
+      const s = (radius - 4) / dist;
       S.p.x *= s;
       S.p.z *= s;
       // Gently turn toward center when bumping edge
       if (S.mode === 'fly') S.speed = Math.max(S.speed * 0.92, 12);
     }
-    if (S.p.y > ARENA_MAX_Y) {
-      S.p.y = ARENA_MAX_Y;
+    if (S.p.y > top && !MP.dead) {
+      S.p.y = top;
       S.vy = Math.min(S.vy, 0);
     }
 
@@ -1595,7 +1598,7 @@
     ctx.lineWidth = 3;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.arc(cx, cz, ARENA_R * t, 0, Math.PI * 2);
+    ctx.arc(cx, cz, (window.__modes?.arena().r || ARENA_R) * t, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     // Enemy dots
