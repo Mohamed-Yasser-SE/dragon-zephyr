@@ -86,7 +86,13 @@ function start(g) {
   }
 
   /* what is under the middle of the screen */
-  function aimPoint() {
+  let seen = null, seenAt = 0;
+  function aimPoint() {                       /* asked for several times in a frame: worked out once */
+    const now = performance.now();
+    if (!seen || now - seenAt > 12) { seen = findAim(); seenAt = now; }
+    return { point: seen.point.clone(), hit: seen.hit };
+  }
+  function findAim() {
     const S = g.S, cam = g.cam, d = viewDir(), p = cam.position.clone();
     const skip = Math.max(0, (S.p.x - p.x) * d.x + (S.p.y - p.y) * d.y + (S.p.z - p.z) * d.z) + 6;
     const reach = skip + (105 + S.speed) * 3, mp = window.__mp;

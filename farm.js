@@ -135,11 +135,13 @@ async function start(g) {
       }
     },
     tick(dt) {
-      const S = g.S, hidden = !!window.__mp?.active;
+      const S = g.S, hidden = !!window.__mp?.active, look = g.cam.getWorldDirection(g.Vec3()), eye = g.cam.position;
       const low = S.p.y - Math.max(g.ground(S.p.x, S.p.z), 0) < 14;
       for (const a of herd) {
         const far = Math.hypot(a.x - S.p.x, a.z - S.p.z);
-        a.root.visible = !hidden && far < (mobile ? 230 : 380);
+        /* nothing behind the camera is drawn */
+        const ex = a.x - eye.x, ez = a.z - eye.z, ahead = ex * look.x + ez * look.z;
+        a.root.visible = !hidden && far < (mobile ? 200 : 340) && (far < 30 || ahead > Math.hypot(ex, ez) * .25);
         if (a.dead) {
           a.dead += dt;
           /* after a while the body sinks away; later a new animal appears at home */

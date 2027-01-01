@@ -89,14 +89,14 @@ function start(g) {
     tris.forEach((t, i) => mesh(t, rockMats[i]));
   }
   /* loose boulders around the foot and over the door */
+  const loose = [[], [], []];
   function boulder(x, y, z, s, seed) {
-    const NA = 7, NE = 5, t = [];
+    const NA = 7, NE = 5, t = loose[seed % 3];
     const p = (i, j) => {
       const a = i % NA / NA * 6.283, e = j / NE * Math.PI - Math.PI / 2, k = s * (.75 + hash(i % NA + seed, j === 0 || j === NE ? 0 : j) * .55);
       return [x + Math.cos(a) * Math.cos(e) * k, y + Math.sin(e) * k * .8, z + Math.sin(a) * Math.cos(e) * k];
     };
     for (let i = 0; i < NA; i++) for (let j = 0; j < NE; j++) t.push(...p(i, j), ...p(i + 1, j), ...p(i + 1, j + 1), ...p(i, j), ...p(i + 1, j + 1), ...p(i, j + 1));
-    mesh(t, rockMats[seed % 3]);
   }
   for (let i = 0; i < 30; i++) {
     const a = cave.door + .85 + i / 29 * (Math.PI * 2 - 1.7), r = R + rand(0, 4), x = cave.x + Math.cos(a) * r, z = cave.z + Math.sin(a) * r;
@@ -106,25 +106,27 @@ function start(g) {
     const az = i / 4 * .72, el = Math.sqrt(Math.max(0, 1 - (az / .78) ** 2)) * .74 * Math.PI / 2 + .06, a = cave.door + az;
     boulder(cave.x + Math.cos(a) * Math.cos(el) * R, cave.y + Math.sin(el) * H, cave.z + Math.sin(a) * Math.cos(el) * R, rand(3.2, 4.6), 40 + i);
   }
+  loose.forEach((t, i) => mesh(t, rockMats[i]));
   /* a straw nest, glowing crystals and warm light */
   const nest = V(cave.x - cave.ex * 8, 0, cave.z - cave.ez * 8); nest.y = floorAt(nest.x, nest.z);
   {
-    const straw = [0x9a7b3c, 0x7d6030, 0xb59550].map(c => stone(c)), stick = new g.Cylinder(.16, .22, 4.5, 5);
-    for (let i = 0; i < 130; i++) {
-      const a = i / 130 * 6.283 * 3, r = rand(5, 8), m = new g.Mesh(stick, straw[i % 3]);
-      const x = nest.x + Math.cos(a) * r, z = nest.z + Math.sin(a) * r;
-      m.position.set(x, floorAt(x, z) + rand(.1, 1), z); m.rotation.set(Math.PI / 2 + rand(-.3, .3), 0, -a + rand(-.4, .4), 'YXZ'); m.rotation.y = -a; g.scene.add(m);
-    }
+    const Instanced = g.forest.constructor, dummy = new g.Group();
+    const scatter = (geo, mat, count, place) => {
+      const m = new Instanced(geo, mat, count);
+      for (let i = 0; i < count; i++) { dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); place(i, dummy); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }
+      g.scene.add(m);
+    };
+    const stick = new g.Cylinder(.16, .22, 4.5, 5);
+    [0x9a7b3c, 0x7d6030, 0xb59550].forEach(color => scatter(stick, stone(color), 44, (i, o) => {
+      const a = rand(0, 6.283), r = rand(5, 8), x = nest.x + Math.cos(a) * r, z = nest.z + Math.sin(a) * r;
+      o.position.set(x, floorAt(x, z) + rand(.1, 1), z); o.rotation.set(Math.PI / 2 + rand(-.3, .3), -a, 0, 'YXZ');
+    }));
     const shard = new g.Cylinder(0, .8, 4.5, 5);
-    [0x35d6ff, 0xb46bff].forEach((color, k) => {
-      const mat = stone(color, { emissive: new g.Color(color), emissiveIntensity: 1.1 });
-      for (let i = 0; i < 9; i++) {
-        const a = cave.door + Math.PI + (k ? 1 : -1) * rand(.35, 1.9), r = R - rand(4, 6.5);
-        const x = cave.x + Math.cos(a) * r, z = cave.z + Math.sin(a) * r, m = new g.Mesh(shard, mat);
-        m.position.set(x, floorAt(x, z) + 1.2, z); m.scale.setScalar(rand(.5, 1.4)); m.rotation.set(rand(-.4, .4), rand(0, 6), rand(-.4, .4)); g.scene.add(m);
-      }
-    });
-    for (const [color, power, back, up] of [[0xffa050, 700, 4, 12], [0x6fb8ff, 320, -20, 8]]) {
+    [0x35d6ff, 0xb46bff].forEach((color, k) => scatter(shard, stone(color, { emissive: new g.Color(color), emissiveIntensity: 1.1 }), 9, (i, o) => {
+      const a = cave.door + Math.PI + (k ? 1 : -1) * rand(.35, 1.9), r = R - rand(4, 6.5), x = cave.x + Math.cos(a) * r, z = cave.z + Math.sin(a) * r;
+      o.position.set(x, floorAt(x, z) + 1.2, z); o.scale.setScalar(rand(.5, 1.4)); o.rotation.set(rand(-.4, .4), rand(0, 6), rand(-.4, .4));
+    }));
+    for (const [color, power, back, up] of [[0xffa050, 700, 4, 12], [0x6fb8ff, 320, -20, 8]].slice(0, mobile ? 1 : 2)) {
       const l = new Light(color, power, 90, 1.5); l.position.set(cave.x + cave.ex * back, cave.y + up, cave.z + cave.ez * back); g.scene.add(l);
     }
   }
@@ -217,12 +219,42 @@ function start(g) {
 
   /* ================= wild dragons ================= */
   const dragons = [], shots = [];
+  /* a light copy of a dragon's shape: nearby points are merged, the bones stay as they are */
+  const lighter = new Map();
+  function lite(geo) {
+    let out = lighter.get(geo); if (out) return out;
+    const pos = geo.attributes.position, joint = geo.attributes.skinIndex, weight = geo.attributes.skinWeight;
+    geo.computeBoundingBox();
+    const b = geo.boundingBox, cell = Math.hypot(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / (mobile ? 62 : 85);
+    const first = new Map(), to = new Uint32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      let bone = 0;
+      if (joint) { let best = weight.getX(i); bone = joint.getX(i); for (const [w, j] of [[weight.getY(i), joint.getY(i)], [weight.getZ(i), joint.getZ(i)], [weight.getW(i), joint.getW(i)]]) if (w > best) { best = w; bone = j; } }
+      const key = Math.round(pos.getX(i) / cell) + ',' + Math.round(pos.getY(i) / cell) + ',' + Math.round(pos.getZ(i) / cell) + ',' + bone;
+      let v = first.get(key); if (v === undefined) first.set(key, v = i); to[i] = v;
+    }
+    const src = geo.index, count = src ? src.count : pos.count, index = [];
+    const parts = geo.groups.length ? geo.groups : [{ start: 0, count, materialIndex: 0 }];
+    out = new geo.constructor();
+    for (const name in geo.attributes) out.setAttribute(name, geo.attributes[name]);
+    for (const part of parts) {
+      const start = index.length;
+      for (let i = part.start; i + 2 < Math.min(part.start + part.count, count); i += 3) {
+        const a = to[src ? src.getX(i) : i], c = to[src ? src.getX(i + 1) : i + 1], d = to[src ? src.getX(i + 2) : i + 2];
+        if (a !== c && c !== d && a !== d) index.push(a, c, d);
+      }
+      if (geo.groups.length) out.addGroup(start, index.length - start, part.materialIndex);
+    }
+    const Typed = pos.count > 65535 ? Uint32Array : Uint16Array;
+    out.setIndex(new (Object.getPrototypeOf(Attr))(Typed.from(index), 1));
+    lighter.set(geo, out); return out;
+  }
   const orb = g.makeOrbGeo(); orb.computeBoundingSphere(); const orbR = orb.boundingSphere.radius || 1;
   const mine = g.getD();
   const kinds = g.ur.filter(d => d.m).sort(() => Math.random() - .5), COUNT = mobile ? 15 : 18;
   Array.from({ length: COUNT }, (_, n) => kinds[n % kinds.length]).forEach((def, n) => {
     const model = cloneRig(def.m.root), root = new g.Group(), mats = [];
-    model.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push({ m: o.material, c: o.material.color.clone() }); o.frustumCulled = false; o.castShadow = !mobile; o.visible = true; } });
+    model.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push({ m: o.material, c: o.material.color.clone() }); o.frustumCulled = false; o.castShadow = false; o.visible = true; o.geometry = lite(o.geometry); } });
     model.visible = true; root.add(model); root.rotation.order = 'YXZ'; g.scene.add(root);
     const mixer = new g.Mixer(model), act = {};
     for (const k of ['Idle', 'Walk', 'Fly']) act[k] = mixer.clipAction(def.m.act[k].getClip());
@@ -240,11 +272,10 @@ function start(g) {
   function animate(d, dt, dist) {
     d.lag += dt;
     if (!d.root.visible) { d.lag = 0; return; }
-    const near = dist < 130;
-    if (near !== d.near) { d.near = near; d.model.traverse(o => { if (o.isMesh) o.castShadow = near && !mobile; }); }
     if (dist > 300 && (tickNo + d.skip) % 3) return;
     d.mixer.update(d.lag); d.lag = 0;
   }
+  const view = V(0, 0, -1);
   function clip(d, name) {
     if (d.clip === name) return;
     const next = d.act[name].reset().play(); if (d.clip) d.act[d.clip].crossFadeTo(next, .4, false); d.clip = name;
@@ -303,7 +334,9 @@ function start(g) {
 
   function think(d, dt) {
     const p = d.root.position, dist = Math.hypot(p.x - S.p.x, p.z - S.p.z), night = clock >= 20 || clock < 5;
-    d.root.visible = dist < (mobile ? 520 : 950);
+    /* only what the camera can see is drawn */
+    const ex = p.x - g.cam.position.x, ey = p.y - g.cam.position.y, ez = p.z - g.cam.position.z;
+    d.root.visible = dist < (mobile ? 380 : 750) && (dist < 30 || ex * view.x + ey * view.y + ez * view.z > Math.hypot(ex, ey, ez) * .3);
     d.seen -= dt;
     if (d.state === 'dead') {
       const floor = floorAt(p.x, p.z) + 1;
@@ -393,90 +426,80 @@ function start(g) {
     d.root.rotation.y = d.yaw; d.root.rotation.x += (pitch - d.root.rotation.x) * Math.min(1, dt * 3); /* lean into the turns */
     const bank = airborne && dt > 0 ? clamp(wrap(d.yaw - before) / dt * .9, -.7, .7) : 0;
     d.root.rotation.z += (bank - d.root.rotation.z) * Math.min(1, dt * 3);
-    clip(d, airborne ? 'Fly' : speed && len > 1 ? 'Walk' : 'Idle');
+    clip(d, airborne ? 'Fly' : (speed && len > 1) || (d.crew && Math.abs(S.speed) > 2) ? 'Walk' : 'Idle');
     /* wingbeat: hard when climbing or setting off, easier on the way down */
-    if (d.state !== 'sleep') d.mixer.timeScale = airborne ? clamp(1.15 + pitch * 1.4 + (speed > 50 ? .4 : 0), .75, 1.9) : d.crew && speed > 6 ? clamp(speed / 9, 1, 2.6) : 1;
+    if (d.state !== 'sleep') d.mixer.timeScale = airborne ? clamp(1.15 + pitch * 1.4 + (speed > 50 ? .4 : 0), .75, 1.9) : d.crew && Math.max(speed, Math.abs(S.speed)) > 6 ? clamp(Math.max(speed, Math.abs(S.speed)) / 9, 1, 2.6) : 1;
     animate(d, dt, dist);
   }
 
-  /* ================= the call: a roar held for ten seconds brings them all ================= */
-  const NEED = 10;
-  let roared = 0, quiet = 0, crew = '', crewTime = 0, ready = false;
-  const gather = V();
+  /* ================= the call: a roar held for five seconds brings them all ================= */
+  const NEED = 5;
+  let roared = 0, quiet = 0, crew = false, orbit = 0, ready = false, crewTime = 0;
+  const centreOfRing = V(), wasAt = V(), moved = V();
   const living = () => dragons.filter(d => d.crew && d.state !== 'dead');
+  const flying = () => (S.mode === 'fly' || S.mode === 'takeoff') && !inside(S.p);
   function call() {
-    crew = 'ring'; crewTime = 0; ready = false; roared = 0;
-    /* inside the cave there is no room: they wait in a wider circle around it */
-    const home = inside(S.p);
-    gather.copy(home ? V(cave.x, cave.y, cave.z) : S.p);
-    const all = dragons.filter(d => d.state !== 'dead'), radius = home ? R + 16 : Math.max(26, all.length * 1.75);
+    crew = true; crewTime = 0; ready = false; roared = 0; wasAt.copy(S.p);
+    const all = dragons.filter(d => d.state !== 'dead');
     /* each takes the place on the circle nearest to the side it comes from */
-    all.sort((a, b) => Math.atan2(a.root.position.z - gather.z, a.root.position.x - gather.x) - Math.atan2(b.root.position.z - gather.z, b.root.position.x - gather.x));
+    const side = d => Math.atan2(d.root.position.z - S.p.z, d.root.position.x - S.p.x);
+    all.sort((a, b) => side(a) - side(b));
     all.forEach((d, i) => {
-      const a = -Math.PI + (i + .5) / all.length * Math.PI * 2, p = d.root.position;
-      d.crew = true; d.angry = 0; d.breath = d.charge = 0; d.state = 'crew'; d.slot = i; d.mixer.timeScale = 1;
-      d.spot = V(gather.x + Math.cos(a) * radius, 0, gather.z + Math.sin(a) * radius);
+      const p = d.root.position, far = Math.hypot(p.x - S.p.x, p.z - S.p.z);
+      d.crew = true; d.joined = false; d.angry = 0; d.breath = d.charge = 0; d.state = 'crew'; d.mixer.timeScale = 1;
+      d.angle = -Math.PI + (i + .5) / all.length * Math.PI * 2;
       /* those on the far side of the map start closer, so nobody keeps you waiting */
-      const far = Math.hypot(p.x - gather.x, p.z - gather.z);
-      if (far > 520) { p.x = gather.x + (p.x - gather.x) / far * 520; p.z = gather.z + (p.z - gather.z) / far * 520; p.y = floorAt(p.x, p.z) + 70; }
+      if (far > 420) { p.x = S.p.x + (p.x - S.p.x) / far * 420; p.z = S.p.z + (p.z - S.p.z) / far * 420; p.y = floorAt(p.x, p.z) + 70; }
     });
     g.hc('🐉 التنانين سمعتك… جاية');
-    [0, 700, 1500].forEach((ms, i) => setTimeout(() => g.play('roar' + (i + 1), { v: .7, r: .75 + i * .15, echo: .8 }), 900 + ms));
+    [0, 600, 1300].forEach((ms, i) => setTimeout(() => g.play('roar' + (i + 1), { v: .8, r: .7 + i * .16, echo: .8 }), 900 + ms));
   }
   function disband(text) {
     for (const d of living()) { d.state = d.root.position.y > floorAt(d.root.position.x, d.root.position.z) + UP + 4 ? 'fly' : 'ground'; d.t = rand(6, 16); d.wait = 0; }
     for (const d of dragons) d.crew = false;
-    crew = ''; if (text) g.hc(text);
+    crew = false; if (text) g.hc(text);
   }
   function crewMove(d, dt) {
-    const p = d.root.position;
-    let x, y, z, face = null;
-    if (crew === 'follow') {
-      /* a wide arrowhead behind me */
-      const row = Math.floor(d.slot / 2) + 1, side = d.slot % 2 ? 1 : -1, back = 12 + row * 8, out = side * (7 + row * 5);
-      const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw);
-      x = S.p.x - fx * back - fz * out; z = S.p.z - fz * back + fx * out;
-      y = S.mode === 'fly' || S.mode === 'takeoff' ? Math.max(S.p.y + Math.sin(performance.now() / 900 + d.slot) * 3, floorAt(x, z) + 8) : floorAt(x, z) + UP;
-    } else {
-      x = d.spot.x; z = d.spot.z;
-      y = S.mode === 'fly' && !inside(S.p) ? gather.y + 2 : floorAt(x, z) + (g.ground(x, z) < 0 ? 7 : UP);
-    }
+    const p = d.root.position, air = flying(), home = inside(S.p);
+    /* once it has its place it travels with me, so the circle never falls behind */
+    if (d.joined && !home) { p.x += moved.x; p.z += moved.z; if (air) p.y += moved.y; }
+    const a = d.angle + (air ? orbit : 0), radius = home ? R + 16 : Math.max(26, dragons.length * 1.75) + (air ? 6 : 0);
+    const x = centreOfRing.x + Math.cos(a) * radius, z = centreOfRing.z + Math.sin(a) * radius;
+    let y = air ? Math.max(S.p.y + Math.sin(performance.now() / 900 + d.angle * 3) * 2.5, floorAt(x, z) + 8) : floorAt(x, z) + (g.ground(x, z) < 0 ? 7 : UP);
     const flat = Math.hypot(x - p.x, z - p.z), far = Math.hypot(flat, y - p.y);
-    let speed = crew === 'follow' ? Math.min(far * 1.3, Math.abs(S.speed) + 60) : clamp(far * .55, 0, 120);
-    if (far < .8) speed = 0;
+    d.joined = !home && far < 30;
+    const speed = far < .8 ? 0 : clamp(far * .9, 0, d.joined ? 45 : 130);
     /* come in from above and only drop down near the place */
     if (flat > 40) y = Math.max(y, floorAt(p.x, p.z) + 30);
-    if (flat < 3) face = crew === 'follow' ? S.yaw : Math.atan2(-(S.p.x - p.x), -(S.p.z - p.z));
+    let face = null;
+    if (flat < 6) face = air ? Math.atan2(Math.sin(a), -Math.cos(a)) : Math.abs(S.speed) > 2 && !home ? S.yaw : Math.atan2(-(S.p.x - p.x), -(S.p.z - p.z));
     return { tx: x, ty: y, tz: z, speed, face };
   }
 
   const crewBtn = el('crew', '', 'button');
-  const crewPress = () => {
-    if (crew === 'ring' && ready) { crew = 'follow'; g.hc('امشوا ورايا 🐉'); g.play('roar2', { v: 1, r: .8, echo: .7 }); }
-    else if (crew === 'follow') disband('رجعوا لحياتهم');
-  };
+  const crewPress = () => { if (crew) disband('رجعوا لحياتهم'); };
   crewBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); crewPress(); });
   addEventListener('keydown', e => { if (e.code === 'KeyB' && !e.repeat) crewPress(); });
   function crewStep(dt) {
     let label = '';
-    if (g.getRoar() && !dead) { S.shake = Math.max(S.shake, .22); quiet = 0; if (!crew) roared += dt; }
+    if (g.getRoar() && !dead) { S.shake = Math.max(S.shake, .3); quiet = 0; if (!crew) roared += dt; }
     else if ((quiet += dt) > .5) roared = 0;
     if (!crew && roared >= NEED) call();
-    if (!crew && roared > 1) label = `📣 بتنادي التنانين… ${Math.floor(roared)} / ${NEED}`;
+    if (!crew && roared > .8) label = `📣 بتنادي التنانين… ${Math.floor(roared)} / ${NEED}`;
     if (crew) {
-      crewTime += dt;
+      crewTime += dt; orbit += dt * .3;
+      moved.copy(S.p).sub(wasAt); wasAt.copy(S.p);
+      if (moved.length() > 25) moved.set(0, 0, 0);            /* a jump, not a flight */
+      if (inside(S.p)) centreOfRing.set(cave.x, cave.y, cave.z); else centreOfRing.copy(S.p);
       if (dead) disband();
-      else if (crew === 'ring') {
-        const here = living().filter(d => Math.hypot(d.root.position.x - d.spot.x, d.root.position.z - d.spot.z) < 4).length, all = living().length;
-        if (!ready && (here >= all || crewTime > 25)) { ready = true; g.hc('كلهم واقفين حواليك'); }
-        label = ready ? '🐉 امشوا ورايا' : `🐉 جايين… ${here} / ${all}`;
-        if (Math.hypot(S.p.x - gather.x, S.p.z - gather.z) > 260) disband('مشيت بعيد ورجعوا لحياتهم');
-      } else label = '✋ خليهم يروحوا';
+      else {
+        const all = living().length, here = living().filter(d => d.joined).length;
+        if (!ready && (here >= all || crewTime > 20)) { ready = true; g.hc('كلهم حواليك 🐉'); }
+        label = (ready || inside(S.p) ? '✋ خليهم يروحوا' : `🐉 جايين… ${here} / ${all}`) + (mobile ? '' : ' (B)');
+      }
     }
-    const usable = crew === 'follow' || (crew === 'ring' && ready);
-    if (label && usable && !mobile) label += ' (B)';
     crewBtn.style.display = label ? 'block' : 'none';
-    crewBtn.style.pointerEvents = usable ? 'auto' : 'none';
+    crewBtn.style.pointerEvents = crew ? 'auto' : 'none';
     if (crewBtn.textContent !== label) crewBtn.textContent = label;
   }
 
@@ -578,6 +601,7 @@ function start(g) {
     }
 
     tickNo++;
+    g.cam.getWorldDirection(view);
     crewStep(dt);
     for (const d of dragons) think(d, dt);
     moveShots(dt);
